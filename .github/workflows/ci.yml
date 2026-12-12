@@ -10,6 +10,17 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  fmt:
+    name: formatting (rustfmt)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
   check:
     name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -21,6 +32,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Slint (3.0 UI) on Linux: font lookup and keyboard handling
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
       # rychlá kontrola bez stahování a vkládání nástrojů
       - name: cargo check
         run: cargo check --no-default-features --locked
@@ -35,7 +50,7 @@ jobs:
       - name: install tools used by the tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg pandoc qpdf imagemagick ghostscript
+          sudo apt-get install -y ffmpeg pandoc qpdf imagemagick ghostscript libfontconfig1-dev libxkbcommon-dev
           # ImageMagick na Ubuntu ve výchozím stavu zakazuje PDF operace
           sudo sed -i 's/rights="none"/rights="read|write"/g' /etc/ImageMagick*/policy.xml || true
       - name: cargo test

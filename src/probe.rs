@@ -119,10 +119,55 @@ fn fraction(x: &str) -> f64 {
     }
 }
 
+/// When the container keeps no per-track numbers (MKV / WebM from FFmpeg or OBS), the packets are counted: the exact
+/// size of every track, written as NUMBER_OF_BYTES like MKV statistics. Reads the whole file (seconds for gigabytes).
+pub fn measure_streams(tools: &Tools, path: &Path, p: &mut Probe) {
+    let unknown = p
+        .stream_sizes()
+        .iter()
+        .zip(&p.streams)
+        .filter(|(s, st)| s.is_none_or(|x| x.1) && matches!(st.kind, StreamKind::Video | StreamKind::Audio))
+        .count();
+    if unknown < 2 {
+        return;
+    }
+    let Some(ffprobe) = tools.ffprobe.as_ref() else { return };
+    let Ok(out) = command(ffprobe)
+        .args(["-v", "error", "-show_entries", "packet=stream_index,size", "-of", "csv=p=0"])
+        .arg(path)
+        .output()
+    else {
+        return;
+    };
+    let mut sum: BTreeMap<usize, u64> = BTreeMap::new();
+    for l in String::from_utf8_lossy(&out.stdout).lines() {
+        let mut it = l.split(',');
+        if let (Some(Ok(i)), Some(Ok(n))) =
+            (it.next().map(|x| x.trim().parse::<usize>()), it.next().map(|x| x.trim().parse::<u64>()))
+        {
+            *sum.entry(i).or_default() += n;
+        }
+    }
+    for st in p.streams.iter_mut() {
+        if let Some(n) = sum.get(&st.index) {
+            st.tags.insert("NUMBER_OF_BYTES".into(), n.to_string());
+        }
+    }
+}
+
 pub fn run(tools: &Tools, path: &Path) -> Result<Probe, String> {
     let ffprobe = tools.ffprobe.as_ref().ok_or(tr!("ffprobe není k dispozici", "ffprobe is not available"))?;
     let out = command(ffprobe)
-        .args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", "-show_programs"])
+        .args([
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+            "-show_chapters",
+            "-show_programs",
+        ])
         .arg(path)
         .output()
         .map_err(|e| format!("ffprobe: {e}"))?;
@@ -147,7 +192,7 @@ pub fn container_label(format_name: &str, ext: &str) -> String {
         "jpg" | "jpeg" => vec!["image2", "jpeg_pipe"],
         _ => vec![],
     };
-    if names.iter().any(|n| *n == ext) {
+    if names.contains(&ext) {
         return ext.to_string();
     }
     if !ext.is_empty() && names.iter().any(|n| alias(ext).contains(n)) {
@@ -158,7 +203,8 @@ pub fn container_label(format_name: &str, ext: &str) -> String {
 
 pub fn parse(raw: &str) -> Result<Probe, String> {
     let v: Value = serde_json::from_str(raw).map_err(|e| format!("JSON: {e}"))?;
-    let mut p = Probe { raw: serde_json::to_string_pretty(&v).unwrap_or_else(|_| raw.to_string()), ..Default::default() };
+    let mut p =
+        Probe { raw: serde_json::to_string_pretty(&v).unwrap_or_else(|_| raw.to_string()), ..Default::default() };
     if let Some(fm) = v.get("format") {
         p.format_name = s(fm, "format_name");
         p.format_long = s(fm, "format_long_name");
@@ -259,7 +305,11 @@ pub fn parse(raw: &str) -> Result<Probe, String> {
     }
     if let Some(Value::Array(arr)) = v.get("chapters") {
         for c in arr {
-            p.chapters.push(Chapter { start: f(c, "start_time"), end: f(c, "end_time"), title: tag_ci(&tags(c), "title") });
+            p.chapters.push(Chapter {
+                start: f(c, "start_time"),
+                end: f(c, "end_time"),
+                title: tag_ci(&tags(c), "title"),
+            });
         }
     }
     Ok(p)
@@ -274,6 +324,54 @@ impl Probe {
     }
     pub fn count(&self, k: StreamKind) -> usize {
         self.streams.iter().filter(|s| s.kind == k).count()
+    }
+}
+
+impl Probe {
+    /// Size of every stream in bytes (same order as `streams`) and whether it is an estimate: the muxer's statistics
+    /// (MKV NUMBER_OF_BYTES) are exact; a bit rate times the length is close; one picture / sound stream with nothing
+    /// known gets what is left of the file.
+    pub fn stream_sizes(&self) -> Vec<Option<(u64, bool)>> {
+        let mut v: Vec<Option<(u64, bool)>> = self
+            .streams
+            .iter()
+            .map(|s| {
+                let tag = |name: &str| {
+                    s.tags
+                        .iter()
+                        .find(|(k, _)| k.to_ascii_uppercase().starts_with(name))
+                        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+                };
+                if let Some(n) = tag("NUMBER_OF_BYTES") {
+                    return Some((n, false));
+                }
+                let dur = if s.duration > 0.0 { s.duration } else { self.duration };
+                let bps = if s.bit_rate > 0 { Some(s.bit_rate) } else { tag("BPS") };
+                bps.filter(|_| dur > 0.0).map(|b| ((b as f64 * dur / 8.0) as u64, true))
+            })
+            .collect();
+        let unknown: Vec<usize> = (0..v.len())
+            .filter(|&i| {
+                v[i].is_none()
+                    && matches!(self.streams[i].kind, StreamKind::Video | StreamKind::Audio)
+                    && !self.streams[i].attached_pic
+            })
+            .collect();
+        if unknown.len() == 1 && self.size > 0 {
+            let known: u64 = v.iter().flatten().map(|x| x.0).sum();
+            if self.size > known {
+                v[unknown[0]] = Some((((self.size - known) as f64 * 0.99) as u64, true));
+            }
+        }
+        v
+    }
+}
+
+/// "≈ 31.2 MB" / "31.2 MB" for a stream size.
+pub fn size_label(s: Option<(u64, bool)>) -> String {
+    match s {
+        Some((b, est)) if b > 0 => format!("{}{}", if est { "≈ " } else { "" }, crate::util::fmt_bytes(b)),
+        _ => String::new(),
     }
 }
 
@@ -314,7 +412,20 @@ impl Stream {
         }
     }
     pub fn is_text_sub(&self) -> bool {
-        matches!(self.codec.as_str(), "subrip" | "srt" | "ass" | "ssa" | "webvtt" | "mov_text" | "text" | "microdvd" | "subviewer" | "sami" | "ttml")
+        matches!(
+            self.codec.as_str(),
+            "subrip"
+                | "srt"
+                | "ass"
+                | "ssa"
+                | "webvtt"
+                | "mov_text"
+                | "text"
+                | "microdvd"
+                | "subviewer"
+                | "sami"
+                | "ttml"
+        )
     }
 }
 
@@ -322,7 +433,28 @@ impl Stream {
     /// "24-bit" / "32-bit float" ...
     pub fn depth_label(&self) -> String {
         // u ztrátových kodeků je "bitová hloubka" jen interní formát dekodéru – nezobrazujeme ji
-        if matches!(self.codec.as_str(), "aac" | "mp3" | "opus" | "vorbis" | "ac3" | "eac3" | "mp2" | "mp1" | "wmav1" | "wmav2" | "wmapro" | "dts" | "amr_nb" | "amr_wb" | "speex" | "atrac3" | "cook" | "ra_144" | "truehd") {
+        if matches!(
+            self.codec.as_str(),
+            "aac"
+                | "mp3"
+                | "opus"
+                | "vorbis"
+                | "ac3"
+                | "eac3"
+                | "mp2"
+                | "mp1"
+                | "wmav1"
+                | "wmav2"
+                | "wmapro"
+                | "dts"
+                | "amr_nb"
+                | "amr_wb"
+                | "speex"
+                | "atrac3"
+                | "cook"
+                | "ra_144"
+                | "truehd"
+        ) {
             return String::new();
         }
         let float = matches!(self.sample_fmt.as_str(), "flt" | "fltp" | "dbl" | "dblp");

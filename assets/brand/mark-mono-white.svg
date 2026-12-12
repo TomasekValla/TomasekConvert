@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="TomasekConvert 3">
+  <title>TomasekConvert 3</title>
+  <defs>
+    <linearGradient id="ca" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="236" y2="0">
+      <stop offset="0" stop-color="#0EA5E9"/><stop offset="0.55" stop-color="#0EA5E9"/><stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="ta" gradientUnits="userSpaceOnUse" x1="276" y1="0" x2="468" y2="0">
+      <stop offset="0" stop-color="#A855F7"/><stop offset="0.42" stop-color="#FBBF24"/><stop offset="1" stop-color="#FBBF24"/>
+    </linearGradient>
+    <mask id="ma" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <g fill="none" stroke="#000" stroke-width="100" stroke-linecap="round"><path d="M176 132 L 336 132"/><path d="M256 132 L 256 352"/></g>
+    </mask>
+  </defs><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="64">
+    <g mask="url(#ma)"><path d="M176 132 C 104 132 64 188 64 260 C 64 336 116 388 196 388 L 256 388" stroke="#FFFFFF"/><path d="M336 132 C 404 132 436 160 436 198 C 436 236 404 258 352 258 M352 258 C 412 258 444 286 444 324 C 444 364 406 388 316 388 L 256 388" stroke="#FFFFFF"/></g>
+    <path d="M176 132 L 336 132" stroke="#FFFFFF"/><path d="M256 132 L 256 388" stroke="#FFFFFF"/>
+  </g>
+</svg>

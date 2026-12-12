@@ -62,7 +62,8 @@ fn path() -> std::path::PathBuf {
 
 impl Stats {
     pub fn load() -> Stats {
-        let mut s: Stats = std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut s: Stats =
+            std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         if s.first_use == 0 {
             s.first_use = unix_now();
         }
@@ -108,13 +109,13 @@ impl Stats {
     }
     pub fn top_targets(&self, n: usize) -> Vec<(String, u64)> {
         let mut v: Vec<_> = self.by_target.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
         v.truncate(n);
         v
     }
     pub fn top_kinds(&self) -> Vec<(String, u64)> {
         let mut v: Vec<_> = self.by_kind.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
         v
     }
 }

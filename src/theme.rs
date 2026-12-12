@@ -3,8 +3,8 @@
 //! takže se po přepnutí motivu přebarví úplně všechno a kontrast sedí v obou režimech.
 use egui::{
     epaint::{Mesh, Vertex},
-    pos2, vec2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui,
+    pos2, vec2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Rect, RichText, Sense,
+    Stroke, StrokeKind, Ui,
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
@@ -228,7 +228,8 @@ fn visuals(dark: bool) -> egui::Visuals {
     } else {
         (p.card, rgb(236, 231, 244), rgb(224, 217, 238), mix(accent_rgb(), [255, 255, 255], 0.30), rgb(228, 221, 240))
     };
-    let (n_fg, i_fg, h_fg) = if dark { (rgb(236, 232, 242), rgb(244, 240, 248), Color32::WHITE) } else { (p.text, p.text, rgb(16, 8, 26)) };
+    let (n_fg, i_fg, h_fg) =
+        if dark { (rgb(236, 232, 242), rgb(244, 240, 248), Color32::WHITE) } else { (p.text, p.text, rgb(16, 8, 26)) };
     let line = if dark { Color32::from_white_alpha(22) } else { p.border };
 
     let w = &mut v.widgets;
@@ -287,7 +288,11 @@ pub fn paint_background(ctx: &egui::Context, dark: bool) {
     let rect = ctx.content_rect();
     let painter = ctx.layer_painter(egui::LayerId::background());
     let a = accent_rgb();
-    let (top, bot) = if dark { (mix(a, [22, 20, 28], 0.22), mix(a, [16, 15, 21], 0.06)) } else { (mix(a, [255, 255, 255], 0.16), mix(a, [246, 244, 250], 0.06)) };
+    let (top, bot) = if dark {
+        (mix(a, [22, 20, 28], 0.22), mix(a, [16, 15, 21], 0.06))
+    } else {
+        (mix(a, [255, 255, 255], 0.16), mix(a, [246, 244, 250], 0.06))
+    };
     let mut m = Mesh::default();
     let uv = egui::epaint::WHITE_UV;
     m.vertices.push(Vertex { pos: rect.left_top(), uv, color: top });
@@ -298,14 +303,22 @@ pub fn paint_background(ctx: &egui::Context, dark: bool) {
     painter.add(m);
     let line = Stroke::new(1.0_f32, if dark { Color32::from_white_alpha(10) } else { Color32::from_white_alpha(70) });
     for (x0, x1) in [(0.10, 0.34), (0.30, 0.52), (0.64, 0.88)] {
-        painter.line_segment([pos2(rect.left() + rect.width() * x0, rect.top()), pos2(rect.left() + rect.width() * x1, rect.bottom())], line);
+        painter.line_segment(
+            [pos2(rect.left() + rect.width() * x0, rect.top()), pos2(rect.left() + rect.width() * x1, rect.bottom())],
+            line,
+        );
     }
 }
 
 pub fn card_frame(fill: Color32) -> egui::Frame {
     let mut f = egui::Frame::new().fill(fill).corner_radius(CornerRadius::same(18)).inner_margin(Margin::same(16));
     if !is_dark() {
-        f = f.stroke(Stroke::new(1.0_f32, border())).shadow(egui::epaint::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(14) });
+        f = f.stroke(Stroke::new(1.0_f32, border())).shadow(egui::epaint::Shadow {
+            offset: [0, 2],
+            blur: 10,
+            spread: 0,
+            color: Color32::from_black_alpha(14),
+        });
     }
     f
 }
@@ -337,12 +350,17 @@ pub fn primary_button(ui: &mut Ui, text: &str) -> egui::Response {
 }
 
 pub fn ghost_button(ui: &mut Ui, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(text).font(bold(14.0))).corner_radius(CornerRadius::same(14)).min_size(vec2(0.0, 34.0)))
+    ui.add(
+        egui::Button::new(RichText::new(text).font(bold(14.0)))
+            .corner_radius(CornerRadius::same(14))
+            .min_size(vec2(0.0, 34.0)),
+    )
 }
 
 /// Přepínací "pill" (aktivní = barevný).
 pub fn chip(ui: &mut Ui, selected: bool, text: &str) -> egui::Response {
-    let (fill, col) = if selected { (accent(), accent_text()) } else { (chip_off(), ui.visuals().widgets.inactive.fg_stroke.color) };
+    let (fill, col) =
+        if selected { (accent(), accent_text()) } else { (chip_off(), ui.visuals().widgets.inactive.fg_stroke.color) };
     ui.add(
         egui::Button::new(RichText::new(text).font(bold(13.5)).color(col))
             .fill(fill)
@@ -365,7 +383,13 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
 pub fn badge(ui: &mut Ui, icon: &str, color: Color32, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
     ui.painter().circle_filled(rect.center(), size / 2.0, color);
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icon, FontId::proportional(size * 0.52), Color32::from_rgb(30, 24, 40));
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(size * 0.52),
+        Color32::from_rgb(30, 24, 40),
+    );
 }
 
 /// Malý štítek; barva textu se sama upraví, aby byl čitelný na světlém i tmavém podkladu.
@@ -405,7 +429,10 @@ pub fn progress_bar(ui: &mut Ui, frac: Option<f32>, elapsed: f64, note: &str, qu
             let t = ui.input(|i| i.time) as f32;
             let seg = rect.width() * 0.28;
             let x = rect.left() + ((t * 0.9).fract()) * (rect.width() + seg) - seg;
-            let r = Rect::from_min_max(pos2(x.max(rect.left()), rect.top()), pos2((x + seg).min(rect.right()), rect.bottom()));
+            let r = Rect::from_min_max(
+                pos2(x.max(rect.left()), rect.top()),
+                pos2((x + seg).min(rect.right()), rect.bottom()),
+            );
             if r.width() > 0.0 {
                 ui.painter().rect_filled(r, CornerRadius::same(7), accent().gamma_multiply(0.8));
             }
@@ -424,7 +451,11 @@ pub fn progress_bar(ui: &mut Ui, frac: Option<f32>, elapsed: f64, note: &str, qu
                     "{:.0} %   ·   elapsed {}   ·   remaining {}{}",
                     f * 100.0,
                     crate::util::fmt_dur(elapsed),
-                    eta.map(|e| format!("~{}", crate::util::fmt_dur(e))).unwrap_or_else(|| tr!("počítám…", "estimating…").into()),
+                    eta.map(|e| format!("~{}", crate::util::fmt_dur(e))).unwrap_or_else(|| tr!(
+                        "počítám…",
+                        "estimating…"
+                    )
+                    .into()),
                     if note.is_empty() { String::new() } else { format!("   ·   {note}") }
                 )
             }

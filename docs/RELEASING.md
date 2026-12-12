@@ -3,9 +3,15 @@
 ## Cutting a release
 
 1. Bump `version` in `Cargo.toml`, update `CHANGELOG.md`.
-2. `git tag v2.2.0 && git push origin v2.2.0`
-3. `.github/workflows/release.yml` builds all five targets (Windows x64 / ARM64, Linux x64 / ARM64, macOS arm64),
-   creates installers and `.sha256` files and attaches them to a GitHub Release.
+2. `git tag v3.0.0 && git push origin v3.0.0`
+3. `.github/workflows/release.yml` builds all five targets (Windows x64 / ARM64, Linux x64 / ARM64, macOS arm64) with
+   their installers, then `package` makes the Linux `.deb` / `.rpm` / Arch packages with nfpm
+   (`packaging/linux/nfpm.yaml`), `sign` signs every file with minisign (repository secrets `MINISIGN_KEY` and
+   `MINISIGN_PASSWORD`; without them nothing is published) and `release` attaches files, `.sha256` and `.minisig` to a
+   GitHub Release. A manual run (workflow_dispatch) builds everything without publishing: test installers come from
+   the run's artifacts.
+4. `install/windows.ps1`, `install/linux.sh` and `install/macos.sh` (the one-line installers in the README) take the
+   newest release and refuse a file whose signature does not match.
 
 ## What each platform gets
 

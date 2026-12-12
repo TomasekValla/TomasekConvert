@@ -1,0 +1,516 @@
+// Edit steps in the UI: the values (EditView, one per file), the editors shown in the inspector, a slider in the
+// app's look, and the step palette (search + families). Rust decides which steps a file can take.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Chip, Label, Muted, IconText, RoundButton, Field } from "components.slint";
+import { Row, Toggle } from "settings.slint";
+
+// All step values of one file. A step only counts when its key is in the file's step list (Rust keeps that list).
+export struct EditView {
+    volume-db: float,
+    normalize: bool,
+    delay-ms: int,
+    channels: int,        // 0 keep, 1 mono, 2 stereo
+    trim-from: string,
+    trim-to: string,
+    speed: float,
+    fade-in: float,
+    fade-out: float,
+    rotate: int,          // clockwise 0 / 90 / 180 / 270
+    hflip: bool,
+    vflip: bool,
+    rotate-tag: bool,
+    crop-mode: int,       // 0 black bars, 1 16:9, 2 4:3, 3 1:1, 4 9:16, 5 custom
+    crop-custom: string,  // "w:h:x:y"
+    brightness: int,      // -100..100
+    contrast: int,        // 0..200 (100 = unchanged)
+    saturation: int,      // 0..200 (100 = unchanged)
+    denoise: int,         // 1 light, 2 strong
+    text: string,
+    text-pos: int,
+    add-audio: string,
+    replace-audio: bool,
+    add-subs: string,
+    title: string,
+    comment: string,
+    date: string,
+    split-min: string,
+    split-mode: int,      // 0 every N minutes, 1 chapters, 2 silence, 3 CUE sheet
+    split-cue: string,
+    arc-pw: string,       // archive password (never saved in recipes)
+    volumes-mb: string,
+    burn-si: int,         // subtitle track burned into the picture (0-based)
+    cut-from: string,     // the part cut out of the middle
+    cut-to: string,
+    artist: string,
+    album: string,
+    track-no: string,
+    cover: string,        // cover picture file (music)
+    img-w: string,        // exact image size
+    img-h: string,
+    img-fit: int,         // 0 fit inside, 1 fill (crop), 2 pad
+    target-kb: string,    // JPEG / WebP under this size
+    // context for the editors (filled by Rust, not saved in recipes)
+    sub-count: int,
+    image: bool,
+}
+
+// A step the palette and the wheel offer.
+export struct StepDef {
+    key: string,
+    family: int,          // 0 tracks, 1 time, 2 picture, 3 sound, 4 files, 5 metadata, 6 my recipes, 7 for other files (palette)
+    label: string,
+    hint: string,
+    icon: string,
+    lossless: bool,       // keeps a stream copy possible
+    available: bool,      // the selected file can take it
+    reason: string,       // why not, when not available
+}
+
+// Slider in the app's look: a track, an accent fill from the zero point, a round knob; drag, click, or the arrow keys.
+export component ValueSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> zero: minimum; // the fill starts here (0 dB, 100 %, 1×)
+    in property <float> step: 1;
+    in property <float> value;
+    in property <string> text;         // shown on the right ("+4 dB")
+    callback edited(float);
+    height: 36px;
+    min-width: 220px;
+    horizontal-stretch: 1;
+    property <length> track-w: self.width - 70px;
+    property <float> f: (root.value - root.minimum) / max(0.0001, root.maximum - root.minimum);
+    property <float> f0: (root.zero - root.minimum) / max(0.0001, root.maximum - root.minimum);
+    // Reports the value under x (snapped to the step); the owner stores it, so the value binding stays intact.
+    function set-from(x: length) {
+        root.edited(clamp(round((root.minimum + clamp(x / root.track-w, 0, 1) * (root.maximum - root.minimum)) / root.step) * root.step, root.minimum, root.maximum));
+    }
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: root.track-w;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.card-hi;
+        Rectangle {
+            x: min(root.f, root.f0) * parent.width;
+            width: abs(root.f - root.f0) * parent.width;
+            height: parent.height;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+    knob := Rectangle {
+        x: root.f * root.track-w - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: ta.pressed ? 22px : ta.has-hover ? 20px : 18px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.on-accent;
+        border-width: 3px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000050;
+        animate width { duration: Motion.t-press; easing: Motion.bouncy; }
+    }
+    ta := TouchArea {
+        width: root.track-w;
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { root.set-from(self.mouse-x); }
+        }
+        moved => { if self.pressed { root.set-from(self.mouse-x); } }
+    }
+    Label {
+        x: root.track-w + 12px;
+        width: 58px;
+        text: root.text;
+        font-weight: 800;
+        font-size: 13px;
+        horizontal-alignment: right;
+        color: Theme.accent-fg;
+    }
+}
+
+// The editor of one step, in the inspector.
+export component StepEditor inherits VerticalLayout {
+    in property <string> key;
+    in-out property <EditView> e;
+    in property <bool> video: true;
+    callback pick-file(string);   // "audio" / "subs"
+    callback remove;
+    spacing: 4px;
+    alignment: start;
+
+    if root.key == "volume": VerticalLayout {
+        Row {
+            title: L.t("Zesílení", "Gain");
+            hint: L.t("Kladné = hlasitější. Obraz se jen zkopíruje.", "Positive = louder. The picture is only copied.");
+        }
+        ValueSlider {
+            minimum: -30; maximum: 30; zero: 0; step: 0.5;
+            value: root.e.volume-db;
+            text: (root.e.volume-db > 0 ? "+" : "") + round(root.e.volume-db * 10) / 10 + " dB";
+            edited(v) => { root.e.volume-db = v; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            padding-top: 6px;
+            for v in [-6, -3, 3, 6, 10]: Chip { text: (v > 0 ? "+" : "") + v + " dB"; selected: root.e.volume-db == v; clicked => { root.e.volume-db = v; } }
+        }
+        Row {
+            title: L.t("Vyrovnat hlasitost", "Normalise loudness");
+            hint: L.t("EBU R128: tiché i hlasité nahrávky na stejnou úroveň.", "EBU R128: quiet and loud recordings to the same level.");
+            Toggle { on: root.e.normalize; toggled(v) => { root.e.normalize = v; } }
+        }
+    }
+    if root.key == "mute": Muted { text: L.t("Video bude bez zvuku. Obraz se jen zkopíruje – za pár vteřin.", "The video will have no sound. The picture is only copied - in seconds."); wrap: word-wrap; }
+    if root.key == "delay": VerticalLayout {
+        Row { title: L.t("Posun zvuku", "Audio offset"); hint: L.t("Kladné = zvuk později (když předbíhá obraz).", "Positive = sound later (when it runs ahead of the picture)."); }
+        ValueSlider {
+            minimum: -2000; maximum: 2000; zero: 0; step: 10;
+            value: root.e.delay-ms;
+            text: (root.e.delay-ms > 0 ? "+" : "") + root.e.delay-ms + " ms";
+            edited(v) => { root.e.delay-ms = round(v); }
+        }
+    }
+    if root.key == "channels": Row {
+        title: L.t("Kanály", "Channels");
+        hint: L.t("5.1 do sterea se smíchá tak, aby zůstaly slyšet dialogy.", "5.1 to stereo is mixed so dialogue stays clear.");
+        Chip { text: "Mono"; selected: root.e.channels == 1; clicked => { root.e.channels = 1; } }
+        Chip { text: "Stereo"; selected: root.e.channels == 2; clicked => { root.e.channels = 2; } }
+    }
+    if root.key == "trim": Row {
+        title: L.t("Od – do", "From - to");
+        hint: L.t("Čas jako 1:30 nebo 90; prázdné = začátek / konec.", "Time like 1:30 or 90; empty = start / end.");
+        Field { text: root.e.trim-from; placeholder: "0:00"; w: 90px; edited(v) => { root.e.trim-from = v; } }
+        Muted { text: "–"; }
+        Field { text: root.e.trim-to; placeholder: L.t("konec", "end"); w: 90px; edited(v) => { root.e.trim-to = v; } }
+    }
+    if root.key == "speed": VerticalLayout {
+        Row { title: L.t("Rychlost", "Speed"); hint: L.t("Výška hlasu zůstane stejná.", "The pitch of voices stays the same."); }
+        ValueSlider {
+            minimum: 0.25; maximum: 4; zero: 1; step: 0.05;
+            value: root.e.speed;
+            text: round(root.e.speed * 100) / 100 + "×";
+            edited(v) => { root.e.speed = v; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            padding-top: 6px;
+            for v in [0.5, 0.75, 1.25, 1.5, 2]: Chip { text: v + "×"; selected: root.e.speed == v; clicked => { root.e.speed = v; } }
+        }
+    }
+    if root.key == "fades": VerticalLayout {
+        Row { title: L.t("Roztmívání", "Fade in"); }
+        ValueSlider { minimum: 0; maximum: 10; step: 0.5; value: root.e.fade-in; text: round(root.e.fade-in * 10) / 10 + " s"; edited(v) => { root.e.fade-in = v; } }
+        Row { title: L.t("Zatmívání", "Fade out"); }
+        ValueSlider { minimum: 0; maximum: 10; step: 0.5; value: root.e.fade-out; text: round(root.e.fade-out * 10) / 10 + " s"; edited(v) => { root.e.fade-out = v; } }
+    }
+    if root.key == "rotate": VerticalLayout {
+        Row {
+            title: L.t("Otočit", "Rotate");
+            for r in [90, 180, 270]: Chip { text: r == 90 ? L.t("90° doprava", "90° right") : r == 270 ? L.t("90° doleva", "90° left") : "180°"; selected: root.e.rotate == r; clicked => { root.e.rotate = r; } }
+        }
+        Row {
+            title: L.t("Zrcadlit", "Mirror");
+            Chip { text: L.t("Vodorovně", "Horizontal"); selected: root.e.hflip; clicked => { root.e.hflip = !root.e.hflip; } }
+            Chip { text: L.t("Svisle", "Vertical"); selected: root.e.vflip; clicked => { root.e.vflip = !root.e.vflip; } }
+        }
+        if !root.e.image: Row {
+            title: L.t("Jen značkou", "Flag only");
+            hint: L.t("Bez převodu: video se jen označí jako otočené (přehrávače ho otočí). Nejde se zrcadlením.", "No re-encode: the video is only marked as rotated (players turn it). Not with mirroring.");
+            Toggle { on: root.e.rotate-tag; enabled: !root.e.hflip && !root.e.vflip; toggled(v) => { root.e.rotate-tag = v; } }
+        }
+    }
+    if root.key == "crop": VerticalLayout {
+        Row {
+            title: L.t("Ořez", "Crop");
+            hint: root.e.image
+                ? L.t("Okraje = jednobarevný okraj (skeny, screenshoty) se odřízne; poměry řežou na střed.", "Borders = a plain-coloured margin (scans, screenshots) is cut off; ratios cut around the centre.")
+                : L.t("Černé pruhy se najdou samy; poměry řežou na střed.", "Black bars are found automatically; ratios cut around the centre.");
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for m[i] in [root.e.image ? L.t("Okraje", "Borders") : L.t("Černé pruhy", "Black bars"), "16:9", "4:3", "1:1", "9:16", L.t("Vlastní", "Custom")]: Chip { text: m; selected: root.e.crop-mode == i; clicked => { root.e.crop-mode = i; } }
+        }
+        if root.e.crop-mode == 5: Row {
+            title: L.t("Š:V:X:Y", "W:H:X:Y");
+            Field { text: root.e.crop-custom; placeholder: "1920:800:0:140"; w: 180px; edited(v) => { root.e.crop-custom = v; } }
+        }
+    }
+    if root.key == "colour": VerticalLayout {
+        Row { title: L.t("Jas", "Brightness"); }
+        ValueSlider { minimum: -100; maximum: 100; zero: 0; value: root.e.brightness; text: root.e.brightness + ""; edited(v) => { root.e.brightness = round(v); } }
+        Row { title: L.t("Kontrast", "Contrast"); }
+        ValueSlider { minimum: 0; maximum: 200; zero: 100; value: root.e.contrast; text: root.e.contrast + " %"; edited(v) => { root.e.contrast = round(v); } }
+        Row { title: L.t("Sytost", "Saturation"); }
+        ValueSlider { minimum: 0; maximum: 200; zero: 100; value: root.e.saturation; text: root.e.saturation + " %"; edited(v) => { root.e.saturation = round(v); } }
+    }
+    if root.key == "hdr": Muted { text: L.t("HDR (PQ / HLG) se převede na běžné SDR, aby nebylo vybledlé na normálních obrazovkách a v prohlížečích.", "HDR (PQ / HLG) becomes normal SDR, so it does not look washed out on ordinary screens and in browsers."); wrap: word-wrap; }
+    if root.key == "deinterlace": Muted { text: L.t("Odstraní „hřebínky“ ze starých záznamů z TV a kamer.", "Removes the comb lines of old TV and camcorder recordings."); wrap: word-wrap; }
+    if root.key == "denoise": Row {
+        title: L.t("Síla", "Strength");
+        hint: L.t("Šum ze slabého světla; silnější rozmaže detaily.", "Low-light noise; stronger blurs fine detail.");
+        Chip { text: L.t("Jemně", "Light"); selected: root.e.denoise == 1; clicked => { root.e.denoise = 1; } }
+        Chip { text: L.t("Silně", "Strong"); selected: root.e.denoise == 2; clicked => { root.e.denoise = 2; } }
+    }
+    if root.key == "cfr": Muted { text: L.t("Záznamy z mobilu a obrazovky mívají proměnnou snímkovku a střihové programy s nimi zlobí. Tohle ji srovná.", "Phone and screen recordings often have a variable frame rate that editors dislike. This makes it constant."); wrap: word-wrap; }
+    if root.key == "text": VerticalLayout {
+        Row {
+            title: L.t("Text", "Text");
+            Field { text: root.e.text; placeholder: L.t("Dovolená 2026", "Holiday 2026"); w: 220px; edited(v) => { root.e.text = v; } }
+        }
+        Row {
+            title: L.t("Kde", "Where");
+            for p[i] in [L.t("Vpravo dole", "Bottom right"), L.t("Vlevo dole", "Bottom left"), L.t("Vpravo nahoře", "Top right"), L.t("Vlevo nahoře", "Top left"), L.t("Uprostřed", "Centre")]: Chip { text: p; selected: root.e.text-pos == i; clicked => { root.e.text-pos = i; } }
+        }
+    }
+    if root.key == "audio": VerticalLayout {
+        Row {
+            title: L.t("Zvukový soubor", "Audio file");
+            hint: root.e.add-audio != "" ? root.e.add-audio : L.t("Hudba, dabing, komentář…", "Music, dub, commentary…");
+            Button { text: L.t("Vybrat…", "Choose…"); small: true; clicked => { root.pick-file("audio"); } }
+        }
+        Row {
+            title: L.t("Nahradit původní zvuk", "Replace the original sound");
+            hint: L.t("Jinak se přidá jako další stopa.", "Otherwise it is added as another track.");
+            Toggle { on: root.e.replace-audio; toggled(v) => { root.e.replace-audio = v; } }
+        }
+    }
+    if root.key == "subs": Row {
+        title: L.t("Soubor titulků", "Subtitle file");
+        hint: root.e.add-subs != "" ? root.e.add-subs : L.t("SRT, ASS nebo VTT – přidají se jako vypínatelné titulky.", "SRT, ASS or VTT - added as subtitles you can switch off.");
+        Button { text: L.t("Vybrat…", "Choose…"); small: true; clicked => { root.pick-file("subs"); } }
+    }
+    if root.key == "repair": Muted { text: L.t("Pro soubory, které nejdou přehrát, nemají délku nebo se v nich nedá posouvat: přestaví časové značky a přeskočí poškozená místa.", "For files that do not play, show no length or cannot be seeked: rebuilds the timestamps and skips broken parts."); wrap: word-wrap; }
+    if root.key == "split": VerticalLayout {
+        Row {
+            title: L.t("Rozdělit", "Split");
+            hint: L.t("Bez převodu; u videa se řeže na nejbližším klíčovém snímku.", "No re-encoding; video is cut at the nearest keyframe.");
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for m[i] in [L.t("Po minutách", "Every N min"), L.t("Kapitoly", "Chapters"), L.t("Ticho", "Silence"), "CUE"]: Chip { text: m; selected: root.e.split-mode == i; clicked => { root.e.split-mode = i; } }
+        }
+        if root.e.split-mode == 0: Row {
+            title: L.t("Délka části", "Part length");
+            Field { text: root.e.split-min; placeholder: "10"; w: 80px; edited(v) => { root.e.split-min = v; } }
+            Muted { text: "min"; }
+        }
+        if root.e.split-mode == 2: Muted { text: L.t("Řeže uprostřed každé pauzy delší než 1,5 s – nahrané kazety, desky, přednášky.", "Cuts in the middle of every pause longer than 1.5 s - recorded tapes, records, talks."); wrap: word-wrap; }
+        if root.e.split-mode == 3: Row {
+            title: L.t("CUE soubor", "CUE sheet");
+            hint: root.e.split-cue != "" ? root.e.split-cue : L.t("Skladby s názvy a interprety; soubor vedle se najde sám.", "Tracks with titles and artists; one next to the file is found by itself.");
+            Button { text: L.t("Vybrat…", "Choose…"); small: true; clicked => { root.pick-file("cue"); } }
+        }
+    }
+    if root.key == "password": Row {
+        title: L.t("Heslo", "Password");
+        hint: L.t("ZIP a 7z se zašifrují (AES-256). Otevře i zamčený archiv. Do receptů se neukládá.", "ZIP and 7z are encrypted (AES-256). Also opens a locked archive. Never saved in recipes.");
+        Field { text: root.e.arc-pw; password: true; w: 180px; edited(v) => { root.e.arc-pw = v; } }
+    }
+    if root.key == "volumes": VerticalLayout {
+        Row {
+            title: L.t("Svazky po", "Volumes of");
+            hint: L.t("Výsledek se rozdělí na .001, .002…; 7-Zip i WinRAR ho otevřou z prvního dílu.", "The result is cut into .001, .002…; 7-Zip and WinRAR open it from the first part.");
+            Field { text: root.e.volumes-mb; placeholder: "100"; w: 80px; edited(v) => { root.e.volumes-mb = v; } }
+            Muted { text: "MB"; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for v in [25, 100, 700, 4000]: Chip { text: v + " MB"; selected: root.e.volumes-mb == v + ""; clicked => { root.e.volumes-mb = v + ""; } }
+        }
+    }
+    if root.key == "nogps": Muted { text: L.t("Smaže jen polohu (GPS) z fotek a videí z mobilu. Fotoaparát, datum a otočení zůstanou.", "Removes only the location (GPS) from phone photos and videos. Camera, date and orientation stay."); wrap: word-wrap; }
+    if root.key == "meta": VerticalLayout {
+        Row { title: L.t("Název", "Title"); Field { text: root.e.title; w: 240px; edited(v) => { root.e.title = v; } } }
+        Row { title: L.t("Popis", "Comment"); Field { text: root.e.comment; w: 240px; edited(v) => { root.e.comment = v; } } }
+        Row { title: L.t("Datum", "Date"); Field { text: root.e.date; placeholder: "2026-07-14"; w: 140px; edited(v) => { root.e.date = v; } } }
+    }
+    if root.key == "burn": VerticalLayout {
+        Row {
+            title: L.t("Titulková stopa", "Subtitle track");
+            hint: L.t("Titulky se natrvalo vpálí do obrazu – uvidí je každý přehrávač, ale nejdou vypnout.", "The subtitles become part of the picture - every player shows them, but they cannot be switched off.");
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for i in root.e.sub-count: Chip { text: L.t("Stopa ", "Track ") + (i + 1); selected: root.e.burn-si == i; clicked => { root.e.burn-si = i; } }
+        }
+        if root.e.sub-count == 0: Muted { text: L.t("Soubor nemá vlastní titulky.", "The file has no subtitles of its own."); wrap: word-wrap; }
+    }
+    if root.key == "cut": Row {
+        title: L.t("Vystřihnout", "Cut out");
+        hint: L.t("Tahle část zmizí, zbytek se plynule spojí. Čas jako 1:30 nebo 90.", "This part goes away, the rest is joined. Time like 1:30 or 90.");
+        Field { text: root.e.cut-from; placeholder: "0:10"; w: 90px; edited(v) => { root.e.cut-from = v; } }
+        Muted { text: "–"; }
+        Field { text: root.e.cut-to; placeholder: "0:20"; w: 90px; edited(v) => { root.e.cut-to = v; } }
+    }
+    if root.key == "stabilize": Muted { text: L.t("Uklidní roztřesený záznam z ruky. Běží dvakrát (nejdřív změří pohyb kamery), takže trvá déle. Okraje se lehce přiblíží.", "Steadies shaky hand-held footage. Runs twice (first it measures the camera motion), so it takes longer. The edges are zoomed in slightly."); wrap: word-wrap; }
+    if root.key == "silence": Muted { text: L.t("Vyhodí tiché pauzy delší než necelou vteřinu – přednášky, hlasové poznámky, podcasty.", "Drops quiet pauses longer than about a second - talks, voice memos, podcasts."); wrap: word-wrap; }
+    if root.key == "tags": VerticalLayout {
+        Row { title: L.t("Interpret", "Artist"); Field { text: root.e.artist; w: 240px; edited(v) => { root.e.artist = v; } } }
+        Row { title: L.t("Album", "Album"); Field { text: root.e.album; w: 240px; edited(v) => { root.e.album = v; } } }
+        Row { title: L.t("Číslo skladby", "Track number"); Field { text: root.e.track-no; placeholder: "1"; w: 80px; edited(v) => { root.e.track-no = v; } } }
+        Row {
+            title: L.t("Obal", "Cover");
+            hint: root.e.cover != "" ? root.e.cover : L.t("Obrázek do MP3, M4A nebo FLAC.", "A picture for MP3, M4A or FLAC.");
+            Button { text: L.t("Vybrat…", "Choose…"); small: true; clicked => { root.pick-file("cover"); } }
+        }
+    }
+    if root.key == "size": VerticalLayout {
+        Row {
+            title: L.t("Přesná velikost", "Exact size");
+            hint: L.t("V pixelech; jedno pole prázdné = dopočítá se.", "In pixels; leave one empty and it is worked out.");
+            Field { text: root.e.img-w; placeholder: "1920"; w: 80px; edited(v) => { root.e.img-w = v; } }
+            Muted { text: "×"; }
+            Field { text: root.e.img-h; placeholder: "1080"; w: 80px; edited(v) => { root.e.img-h = v; } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for m[i] in [L.t("Vejít se", "Fit inside"), L.t("Vyplnit (ořízne)", "Fill (crops)"), L.t("Doplnit okraj", "Pad")]: Chip { text: m; selected: root.e.img-fit == i; clicked => { root.e.img-fit = i; } }
+        }
+    }
+    if root.key == "kb": VerticalLayout {
+        Row {
+            title: L.t("Nejvýš", "At most");
+            hint: L.t("Kvalita se sama sníží, aby se obrázek vešel – pro formuláře a e-maily. Jen JPG a WebP.", "The quality drops by itself until it fits - for upload forms and e-mail. JPG and WebP only.");
+            Field { text: root.e.target-kb; placeholder: "500"; w: 80px; edited(v) => { root.e.target-kb = v; } }
+            Muted { text: "KB"; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for v in [100, 200, 500, 1000]: Chip { text: v + " KB"; selected: root.e.target-kb == v + ""; clicked => { root.e.target-kb = v + ""; } }
+        }
+    }
+    if root.key == "chapters": Muted { text: L.t("Kapitoly se ze souboru odeberou.", "The chapters are removed from the file."); wrap: word-wrap; }
+
+    HorizontalLayout {
+        alignment: end;
+        padding-top: 14px;
+        Button { text: L.t("Odebrat krok", "Remove step"); icon: Icon.trash; small: true; clicked => { root.remove(); } }
+    }
+}
+
+// Ctrl+K / "+ Step": search on top, the steps by family below; unavailable ones say why.
+export component StepPalette inherits Rectangle {
+    in property <[StepDef]> steps;     // already filtered by the query (Rust)
+    in-out property <string> query;
+    callback pick(string);
+    callback remove(string);      // saved recipes ("r:<n>")
+    callback close;
+    property <bool> shown;
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; q.focus(); } }
+    TouchArea { clicked => { root.close(); } }
+    Rectangle { background: Theme.scrim; opacity: root.shown ? 1 : 0; animate opacity { duration: Motion.t-fade; easing: Motion.ease; } }
+    Card {
+        x: (parent.width - self.width) / 2;
+        y: 80px + (root.shown ? 0px : 12px);
+        width: min(parent.width - 60px, 760px);
+        height: min(parent.height - 120px, 640px);
+        opacity: root.shown ? 1 : 0;
+        property <float> k: root.shown ? 1 : 0.97;
+        transform-scale: self.k * 100%;
+        animate y, k { duration: Motion.t-move; easing: Motion.smooth; }
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        TouchArea { }
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            Rectangle {
+                height: 46px;
+                border-radius: 23px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: q.has-focus ? Theme.accent : Theme.card-border;
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    IconText { text: Icon.search; font-size: 18px; color: Theme.muted; width: 20px; }
+                    q := TextInput {
+                        text <=> root.query;
+                        font-family: Theme.font;
+                        font-size: 15px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        accepted => { if root.steps.length > 0 && root.steps[0].available { root.pick(root.steps[0].key); } }
+                        key-pressed(e) => {
+                            if e.text == Key.Escape { root.close(); return accept; }
+                            return reject;
+                        }
+                    }
+                    RoundButton { icon: Icon.close; size: 32px; clicked => { root.close(); } }
+                }
+                if root.query == "": Muted { x: 48px; text: L.t("Hledat krok (hlasitost, střih, otočit, titulky…)", "Search a step (volume, trim, rotate, subtitles…)"); }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 4px;
+                    for st[i] in root.steps: VerticalLayout {
+                        if i == 0 || st.family != root.steps[i - 1].family: Muted {
+                            text: st.family == 0 ? L.t("STOPY", "TRACKS") : st.family == 1 ? L.t("ČAS", "TIME") : st.family == 2 ? L.t("OBRAZ", "PICTURE") : st.family == 3 ? L.t("ZVUK", "SOUND") : st.family == 4 ? L.t("SOUBORY", "FILES") : st.family == 5 ? L.t("METADATA", "METADATA") : st.family == 6 ? L.t("MOJE RECEPTY", "MY RECIPES") : L.t("TEĎ NEJDE – DŮVOD U KAŽDÉHO", "NOT AVAILABLE NOW - EACH SAYS WHY");
+                            font-size: 11.5px;
+                            font-weight: 800;
+                            height: 28px;
+                            vertical-alignment: bottom;
+                        }
+                        Rectangle {
+                            height: 50px;
+                            border-radius: Theme.radius-s;
+                            background: sta.has-hover && st.available ? Theme.card-hi : transparent;
+                            opacity: st.available ? 1 : 0.5;
+                            animate background { duration: Motion.t-hover; easing: Motion.ease; }
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 32px;
+                                        height: 32px;
+                                        border-radius: 16px;
+                                        background: Theme.accent-soft;
+                                        IconText { text: st.icon; font-size: 16px; color: Theme.accent-fg; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Label { text: st.label; font-weight: 700; }
+                                    Muted { text: st.available ? st.hint : st.reason; font-size: 12px; overflow: elide; }
+                                }
+                                if st.family == 6: VerticalLayout {
+                                    alignment: center;
+                                    RoundButton { icon: Icon.trash; size: 30px; clicked => { root.remove(st.key); } }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        height: 22px;
+                                        width: lt.preferred-width + 16px;
+                                        border-radius: 11px;
+                                        background: (st.lossless ? Theme.good : Theme.accent).transparentize(82%);
+                                        lt := Label { text: st.lossless ? L.t("bez ztráty", "lossless") : L.t("převod", "re-encode"); font-size: 11px; font-weight: 700; color: st.lossless ? Theme.good : Theme.accent-fg; }
+                                    }
+                                }
+                            }
+                            sta := TouchArea { mouse-cursor: st.available ? pointer : default; clicked => { if st.available { root.pick(st.key); } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

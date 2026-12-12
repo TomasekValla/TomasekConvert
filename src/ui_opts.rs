@@ -1,19 +1,11 @@
 //! Panel nastavení převodu (kodek, kvalita, GPU / CPU...). Použito ve frontě i v nástrojích.
 //! Základní režim ukazuje jen to podstatné, pokročilý všechny hodnoty (s nápovědou (i)).
-use crate::{
-    ffmpeg::pick_gpu,
-    formats::*,
-    gpu::Backend,
-    hw::SysInfo,
-    opts::*,
-    probe::Probe,
-    theme::*,
-    ui_common::*,
-};
+use crate::{ffmpeg::pick_gpu, formats::*, gpu::Backend, hw::SysInfo, opts::*, probe::Probe, theme::*, ui_common::*};
 use egui::{Color32, RichText, Ui};
 use egui_phosphor::regular as ph;
 
-const X_PRESETS: [&str; 10] = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "placebo"];
+const X_PRESETS: [&str; 10] =
+    ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "placebo"];
 
 /// Hodnota ze zdroje vedle pole ("zdroj: 1920×1080").
 fn hint(ui: &mut Ui, text: impl Into<String>) {
@@ -78,10 +70,16 @@ pub fn source_strip(ui: &mut Ui, probe: Option<&Probe>) {
 
 pub fn mode_switch(ui: &mut Ui, adv: &mut bool) {
     ui.horizontal(|ui| {
-        if chip(ui, !*adv, tr!("Základní", "Basic")).on_hover_text(tr!("Jen nejdůležitější volby.", "Only the most important options.")).clicked() {
+        if chip(ui, !*adv, tr!("Základní", "Basic"))
+            .on_hover_text(tr!("Jen nejdůležitější volby.", "Only the most important options."))
+            .clicked()
+        {
             *adv = false;
         }
-        if chip(ui, *adv, tr!("Pokročilé", "Advanced")).on_hover_text(tr!("Všechny hodnoty do detailu.", "Every value, in detail.")).clicked() {
+        if chip(ui, *adv, tr!("Pokročilé", "Advanced"))
+            .on_hover_text(tr!("Všechny hodnoty do detailu.", "Every value, in detail."))
+            .clicked()
+        {
             *adv = true;
         }
     });
@@ -93,31 +91,52 @@ pub fn audio_track_combo(ui: &mut Ui, o: &mut Opts, probe: Option<&Probe>) {
     if n < 2 {
         return;
     }
-    row_t(ui, tr!("Audio stopa", "Audio track"), tr!("Která zvuková stopa se použije.", "Which audio track to use."), |ui| {
-        let label = |i: i32| -> String {
-            if i < 0 {
-                return tr!("Všechny (video) / první (audio)", "All (video) / first (audio)").to_string();
-            }
-            p.audio_streams()
-                .nth(i as usize)
-                .map(|a| format!("#{} · {} · {}{}", i + 1, a.codec.to_uppercase(), if a.lang.is_empty() { "?" } else { &a.lang }, if a.title.is_empty() { String::new() } else { format!(" · {}", a.title) }))
-                .unwrap_or_default()
-        };
-        egui::ComboBox::from_id_salt("atrack").selected_text(label(o.audio_track)).show_ui(ui, |ui| {
-            ui.selectable_value(&mut o.audio_track, -1, label(-1));
-            for i in 0..n as i32 {
-                ui.selectable_value(&mut o.audio_track, i, label(i));
-            }
-        });
-    });
+    row_t(
+        ui,
+        tr!("Audio stopa", "Audio track"),
+        tr!("Která zvuková stopa se použije.", "Which audio track to use."),
+        |ui| {
+            let label = |i: i32| -> String {
+                if i < 0 {
+                    return tr!("Všechny (video) / první (audio)", "All (video) / first (audio)").to_string();
+                }
+                p.audio_streams()
+                    .nth(i as usize)
+                    .map(|a| {
+                        format!(
+                            "#{} · {} · {}{}",
+                            i + 1,
+                            a.codec.to_uppercase(),
+                            if a.lang.is_empty() { "?" } else { &a.lang },
+                            if a.title.is_empty() { String::new() } else { format!(" · {}", a.title) }
+                        )
+                    })
+                    .unwrap_or_default()
+            };
+            egui::ComboBox::from_id_salt("atrack").selected_text(label(o.audio_track)).show_ui(ui, |ui| {
+                ui.selectable_value(&mut o.audio_track, -1, label(-1));
+                for i in 0..n as i32 {
+                    ui.selectable_value(&mut o.audio_track, i, label(i));
+                }
+            });
+        },
+    );
 }
 
 pub fn trim_rows(ui: &mut Ui, o: &mut Opts) {
-    row_t(ui, tr!("Střih (od – do)", "Trim (from – to)"), tr!("Odřízne začátek a/nebo konec. Zadej hh:mm:ss nebo sekundy; prázdné = celé.", "Cut the start and/or end. Enter hh:mm:ss or seconds; empty = everything."), |ui| {
-        ui.add(egui::TextEdit::singleline(&mut o.trim_start).hint_text("00:00:00").desired_width(90.0));
-        ui.label("–");
-        ui.add(egui::TextEdit::singleline(&mut o.trim_end).hint_text(tr!("konec", "end")).desired_width(90.0));
-    });
+    row_t(
+        ui,
+        tr!("Střih (od – do)", "Trim (from – to)"),
+        tr!(
+            "Odřízne začátek a/nebo konec. Zadej hh:mm:ss nebo sekundy; prázdné = celé.",
+            "Cut the start and/or end. Enter hh:mm:ss or seconds; empty = everything."
+        ),
+        |ui| {
+            ui.add(egui::TextEdit::singleline(&mut o.trim_start).hint_text("00:00:00").desired_width(90.0));
+            ui.label("–");
+            ui.add(egui::TextEdit::singleline(&mut o.trim_end).hint_text(tr!("konec", "end")).desired_width(90.0));
+        },
+    );
 }
 
 fn apply_cpu_preset(o: &mut Opts) {
@@ -176,14 +195,39 @@ fn device_rows(ui: &mut Ui, o: &mut Opts, si: &SysInfo, ext: &str) {
         },
     );
     if si.hw_decoder().is_some() {
-        row_t(ui, tr!("Dekódování", "Decoding"), tr!("Zdroj se dekóduje na GPU. Vypni, pokud se objeví artefakty.", "Decode the source on the GPU too. Turn off if you see glitches."), |ui| {
-            ui.checkbox(&mut o.hw_decode, format!("{} ({})", tr!("Hardwarové", "Hardware"), si.hw_decoder().unwrap_or("")));
-        });
+        row_t(
+            ui,
+            tr!("Dekódování", "Decoding"),
+            tr!(
+                "Zdroj se dekóduje na GPU. Vypni, pokud se objeví artefakty.",
+                "Decode the source on the GPU too. Turn off if you see glitches."
+            ),
+            |ui| {
+                ui.checkbox(
+                    &mut o.hw_decode,
+                    format!("{} ({})", tr!("Hardwarové", "Hardware"), si.hw_decoder().unwrap_or("")),
+                );
+            },
+        );
     }
 }
 
-pub fn audio_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Option<&Probe>, video_ctx: bool, adv: bool) {
-    let src = probe.and_then(|p| if o.audio_track >= 0 { p.audio_streams().nth(o.audio_track as usize) } else { p.audio_streams().next() });
+pub fn audio_rows(
+    ui: &mut Ui,
+    o: &mut Opts,
+    ext: &str,
+    si: &SysInfo,
+    probe: Option<&Probe>,
+    video_ctx: bool,
+    adv: bool,
+) {
+    let src = probe.and_then(|p| {
+        if o.audio_track >= 0 {
+            p.audio_streams().nth(o.audio_track as usize)
+        } else {
+            p.audio_streams().next()
+        }
+    });
     let choices: Vec<&'static str> = if video_ctx {
         ACODECS.iter().filter(|c| si.has_encoder(c.enc)).map(|c| c.id).collect()
     } else {
@@ -205,35 +249,68 @@ pub fn audio_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
             hint(ui, a.codec.to_uppercase());
         }
     });
-    let eff = if o.acodec == "auto" { if video_ctx { video_container_default_audio(ext) } else { default_audio_for_ext(ext) } } else { o.acodec.as_str() };
+    let eff = if o.acodec == "auto" {
+        if video_ctx {
+            video_container_default_audio(ext)
+        } else {
+            default_audio_for_ext(ext)
+        }
+    } else {
+        o.acodec.as_str()
+    };
     let lossless = acodec(eff).map(|c| c.lossless).unwrap_or(false);
     if lossless {
         if eff == "flac" {
-            row_t(ui, tr!("Komprese FLAC", "FLAC compression"), tr!("Bezeztrátové – mění jen rychlost a velikost souboru, ne kvalitu. 0 = rychle, 12 = nejmenší.", "Lossless – only changes speed and file size, never quality. 0 = fast, 12 = smallest."), |ui| {
-                ui.add(egui::Slider::new(&mut o.flac_level, 0..=12));
-            });
+            row_t(
+                ui,
+                tr!("Komprese FLAC", "FLAC compression"),
+                tr!(
+                    "Bezeztrátové – mění jen rychlost a velikost souboru, ne kvalitu. 0 = rychle, 12 = nejmenší.",
+                    "Lossless – only changes speed and file size, never quality. 0 = fast, 12 = smallest."
+                ),
+                |ui| {
+                    ui.add(egui::Slider::new(&mut o.flac_level, 0..=12));
+                },
+            );
         } else {
-            ui.label(muted(tr!("Bezeztrátový kodek – bez volby bitrate.", "Lossless codec – no bitrate setting.")).size(12.5));
+            ui.label(
+                muted(tr!("Bezeztrátový kodek – bez volby bitrate.", "Lossless codec – no bitrate setting."))
+                    .size(12.5),
+            );
         }
         if adv && (eff.starts_with("pcm") || matches!(eff, "flac" | "alac" | "wavpack")) {
-            row_t(ui, tr!("Bitů na vzorek", "Bits per sample"), tr!("Bitová hloubka zvuku. 16 = CD, 24 = studio, 32 float = bez ztráty při úpravách.", "Audio bit depth. 16 = CD, 24 = studio, 32 float = no loss while editing."), |ui| {
-                let mut sel: u32 = if o.afloat { 1 } else { o.abits };
-                let src_depth = src.map(|a| if a.depth_label().is_empty() { a.sample_fmt.clone() } else { a.depth_label() }).filter(|t| !t.is_empty());
-                let mut opts: Vec<(u32, String)> = vec![(0, src_depth.clone().unwrap_or_else(|| tr!("Zdroj", "Source").to_string()))];
-                opts.extend([(8u32, "8"), (16, "16"), (24, "24"), (32, "32"), (1, "32 float")].map(|(v, l)| (v, l.to_string())));
-                for (v, l) in &opts {
-                    if chip(ui, sel == *v, l).clicked() {
-                        sel = *v;
+            row_t(
+                ui,
+                tr!("Bitů na vzorek", "Bits per sample"),
+                tr!(
+                    "Bitová hloubka zvuku. 16 = CD, 24 = studio, 32 float = bez ztráty při úpravách.",
+                    "Audio bit depth. 16 = CD, 24 = studio, 32 float = no loss while editing."
+                ),
+                |ui| {
+                    let mut sel: u32 = if o.afloat { 1 } else { o.abits };
+                    let src_depth = src
+                        .map(|a| if a.depth_label().is_empty() { a.sample_fmt.clone() } else { a.depth_label() })
+                        .filter(|t| !t.is_empty());
+                    let mut opts: Vec<(u32, String)> =
+                        vec![(0, src_depth.clone().unwrap_or_else(|| tr!("Zdroj", "Source").to_string()))];
+                    opts.extend(
+                        [(8u32, "8"), (16, "16"), (24, "24"), (32, "32"), (1, "32 float")]
+                            .map(|(v, l)| (v, l.to_string())),
+                    );
+                    for (v, l) in &opts {
+                        if chip(ui, sel == *v, l).clicked() {
+                            sel = *v;
+                        }
                     }
-                }
-                o.afloat = sel == 1;
-                o.abits = if sel == 1 { 0 } else { sel };
-                if sel != 0 {
-                    if let Some(t) = src_depth {
-                        hint(ui, t);
+                    o.afloat = sel == 1;
+                    o.abits = if sel == 1 { 0 } else { sel };
+                    if sel != 0 {
+                        if let Some(t) = src_depth {
+                            hint(ui, t);
+                        }
                     }
-                }
-            });
+                },
+            );
         }
     } else if eff != "amr" {
         row_t(ui, "Bitrate", tr!("Vyšší bitrate = lepší zvuk a větší soubor. Pro hudbu stačí 192–256 kb/s (MP3/AAC), u Opusu 96–128.", "Higher bitrate = better sound and a bigger file. 192–256 kb/s is plenty for music (MP3/AAC), 96–128 for Opus."), |ui| {
@@ -253,57 +330,91 @@ pub fn audio_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
         });
     }
     if adv {
-        row_t(ui, tr!("Vzorkování", "Sample rate"), tr!("Počet vzorků za sekundu. 44,1 kHz = CD, 48 kHz = video. 'Zdroj' ponechá původní.", "Samples per second. 44.1 kHz = CD, 48 kHz = video. 'Source' keeps the original."), |ui| {
-            let sr = src.map(|a| a.sample_rate).filter(|x| *x > 0);
-            dv_u32_src(ui, &mut o.sample_rate, 0..=768_000, "Hz", sr, tr!("Zdroj", "Source"), 100.0);
-            let src_lbl = sr.map(|x| format!("{x} Hz")).unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
-            if preset_btn(ui, &src_lbl) {
-                o.sample_rate = 0;
-            }
-            for (v, l) in [(8000, "8k"), (16000, "16k"), (22050, "22.05k"), (32000, "32k"), (44100, "44.1k"), (48000, "48k"), (88200, "88.2k"), (96000, "96k"), (192000, "192k")] {
-                if sr == Some(v) {
-                    continue;
+        row_t(
+            ui,
+            tr!("Vzorkování", "Sample rate"),
+            tr!(
+                "Počet vzorků za sekundu. 44,1 kHz = CD, 48 kHz = video. 'Zdroj' ponechá původní.",
+                "Samples per second. 44.1 kHz = CD, 48 kHz = video. 'Source' keeps the original."
+            ),
+            |ui| {
+                let sr = src.map(|a| a.sample_rate).filter(|x| *x > 0);
+                dv_u32_src(ui, &mut o.sample_rate, 0..=768_000, "Hz", sr, tr!("Zdroj", "Source"), 100.0);
+                let src_lbl = sr.map(|x| format!("{x} Hz")).unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
+                if preset_btn(ui, &src_lbl) {
+                    o.sample_rate = 0;
                 }
-                if preset_btn(ui, l) {
-                    o.sample_rate = v;
+                for (v, l) in [
+                    (8000, "8k"),
+                    (16000, "16k"),
+                    (22050, "22.05k"),
+                    (32000, "32k"),
+                    (44100, "44.1k"),
+                    (48000, "48k"),
+                    (88200, "88.2k"),
+                    (96000, "96k"),
+                    (192000, "192k"),
+                ] {
+                    if sr == Some(v) {
+                        continue;
+                    }
+                    if preset_btn(ui, l) {
+                        o.sample_rate = v;
+                    }
                 }
-            }
-            if o.sample_rate != 0 {
-                if let Some(x) = sr {
-                    hint(ui, format!("{x} Hz"));
+                if o.sample_rate != 0 {
+                    if let Some(x) = sr {
+                        hint(ui, format!("{x} Hz"));
+                    }
                 }
-            }
-        });
-        row_t(ui, tr!("Kanály", "Channels"), tr!("1 = mono, 2 = stereo, 6 = 5.1, 8 = 7.1. 'Zdroj' ponechá původní.", "1 = mono, 2 = stereo, 6 = 5.1, 8 = 7.1. 'Source' keeps the original."), |ui| {
-            let sc = src.map(|a| a.channels).filter(|x| *x > 0);
-            dv_u32_src(ui, &mut o.channels, 0..=32, tr!("kan.", "ch"), sc, tr!("Zdroj", "Source"), 0.2);
-            let src_lbl = match (src, sc) {
-                (Some(a), Some(n)) if !a.channel_layout.is_empty() => format!("{n} ({})", a.channel_layout),
-                (_, Some(n)) => format!("{n} {}", tr!("kan.", "ch")),
-                _ => tr!("Zdroj", "Source").to_string(),
-            };
-            if preset_btn(ui, &src_lbl) {
-                o.channels = 0;
-            }
-            for (v, l) in [(1, "Mono"), (2, "Stereo"), (6, "5.1"), (8, "7.1")] {
-                if sc == Some(v) {
-                    continue;
+            },
+        );
+        row_t(
+            ui,
+            tr!("Kanály", "Channels"),
+            tr!(
+                "1 = mono, 2 = stereo, 6 = 5.1, 8 = 7.1. 'Zdroj' ponechá původní.",
+                "1 = mono, 2 = stereo, 6 = 5.1, 8 = 7.1. 'Source' keeps the original."
+            ),
+            |ui| {
+                let sc = src.map(|a| a.channels).filter(|x| *x > 0);
+                dv_u32_src(ui, &mut o.channels, 0..=32, tr!("kan.", "ch"), sc, tr!("Zdroj", "Source"), 0.2);
+                let src_lbl = match (src, sc) {
+                    (Some(a), Some(n)) if !a.channel_layout.is_empty() => format!("{n} ({})", a.channel_layout),
+                    (_, Some(n)) => format!("{n} {}", tr!("kan.", "ch")),
+                    _ => tr!("Zdroj", "Source").to_string(),
+                };
+                if preset_btn(ui, &src_lbl) {
+                    o.channels = 0;
                 }
-                if preset_btn(ui, l) {
-                    o.channels = v;
+                for (v, l) in [(1, "Mono"), (2, "Stereo"), (6, "5.1"), (8, "7.1")] {
+                    if sc == Some(v) {
+                        continue;
+                    }
+                    if preset_btn(ui, l) {
+                        o.channels = v;
+                    }
                 }
-            }
-            if o.channels != 0 {
-                if let Some(a) = src {
-                    hint(ui, format!("{} ({})", a.channels, a.channel_layout));
+                if o.channels != 0 {
+                    if let Some(a) = src {
+                        hint(ui, format!("{} ({})", a.channels, a.channel_layout));
+                    }
                 }
-            }
-        });
-        row_t(ui, tr!("Hlasitost", "Volume"), tr!("Zesílení nebo zeslabení v dB. Normalizace vyrovná hlasitost podle EBU R128.", "Boost or cut in dB. Normalisation evens out loudness (EBU R128)."), |ui| {
-            ui.add(egui::DragValue::new(&mut o.volume_db).range(-60.0..=60.0).speed(0.1).suffix(" dB"));
-            ui.add(egui::Slider::new(&mut o.volume_db, -20.0..=20.0).show_value(false));
-            ui.checkbox(&mut o.normalize, tr!("Normalizovat", "Normalise"));
-        });
+            },
+        );
+        row_t(
+            ui,
+            tr!("Hlasitost", "Volume"),
+            tr!(
+                "Zesílení nebo zeslabení v dB. Normalizace vyrovná hlasitost podle EBU R128.",
+                "Boost or cut in dB. Normalisation evens out loudness (EBU R128)."
+            ),
+            |ui| {
+                ui.add(egui::DragValue::new(&mut o.volume_db).range(-60.0..=60.0).speed(0.1).suffix(" dB"));
+                ui.add(egui::Slider::new(&mut o.volume_db, -20.0..=20.0).show_value(false));
+                ui.checkbox(&mut o.normalize, tr!("Normalizovat", "Normalise"));
+            },
+        );
         audio_track_combo(ui, o, probe);
     }
 }
@@ -321,44 +432,73 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
         .iter()
         .filter(|c| {
             (c.containers.is_empty() || c.containers.contains(&ext))
-                && (si.has_encoder(c.cpu) || crate::gpu::ALL.iter().any(|b| b.encoder(c.id).map(|e| si.has_hw_enc(*b, e)).unwrap_or(false)))
+                && (si.has_encoder(c.cpu)
+                    || crate::gpu::ALL.iter().any(|b| b.encoder(c.id).map(|e| si.has_hw_enc(*b, e)).unwrap_or(false)))
         })
         .collect();
-    row_t(ui, tr!("Video kodek", "Video codec"), tr!("H.264 se přehraje všude. HEVC a AV1 dělají menší soubory, ale chtějí novější přehrávač.", "H.264 plays everywhere. HEVC and AV1 give smaller files but need a newer player."), |ui| {
-        let labels: Vec<(&'static str, String)> = allowed
-            .iter()
-            .map(|c| {
-                let mut t = o.clone();
-                t.vcodec = c.id.to_string();
-                let g = pick_gpu(si, &t, ext).is_some();
-                (c.id, format!("{}{}", c.label, if g { "  · GPU" } else { "" }))
-            })
-            .collect();
-        let auto_label = format!("Auto ({})", vcodec(default_vcodec(ext)).map(|c| c.label).unwrap_or("?"));
-        let cur = if o.vcodec == "auto" { auto_label.clone() } else { labels.iter().find(|(id, _)| *id == o.vcodec).map(|(_, l)| l.clone()).unwrap_or_default() };
-        egui::ComboBox::from_id_salt("vcodec").selected_text(cur).width(260.0).show_ui(ui, |ui| {
-            ui.selectable_value(&mut o.vcodec, "auto".into(), auto_label.clone());
-            for (id, l) in &labels {
-                ui.selectable_value(&mut o.vcodec, id.to_string(), l.clone());
+    row_t(
+        ui,
+        tr!("Video kodek", "Video codec"),
+        tr!(
+            "H.264 se přehraje všude. HEVC a AV1 dělají menší soubory, ale chtějí novější přehrávač.",
+            "H.264 plays everywhere. HEVC and AV1 give smaller files but need a newer player."
+        ),
+        |ui| {
+            let labels: Vec<(&'static str, String)> = allowed
+                .iter()
+                .map(|c| {
+                    let mut t = o.clone();
+                    t.vcodec = c.id.to_string();
+                    let g = pick_gpu(si, &t, ext).is_some();
+                    (c.id, format!("{}{}", c.label, if g { "  · GPU" } else { "" }))
+                })
+                .collect();
+            let auto_label = format!("Auto ({})", vcodec(default_vcodec(ext)).map(|c| c.label).unwrap_or("?"));
+            let cur = if o.vcodec == "auto" {
+                auto_label.clone()
+            } else {
+                labels.iter().find(|(id, _)| *id == o.vcodec).map(|(_, l)| l.clone()).unwrap_or_default()
+            };
+            egui::ComboBox::from_id_salt("vcodec").selected_text(cur).width(260.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut o.vcodec, "auto".into(), auto_label.clone());
+                for (id, l) in &labels {
+                    ui.selectable_value(&mut o.vcodec, id.to_string(), l.clone());
+                }
+            });
+            ui.checkbox(&mut o.copy_video, tr!("Jen zkopírovat", "Copy only")).on_hover_text(tr!(
+                "Video se nepřekóduje (okamžité, beze ztráty). Rozlišení, FPS a kvalita se ignorují.",
+                "The video is not re-encoded (instant, lossless). Resolution, FPS and quality are ignored."
+            ));
+            if let Some(v) = sv {
+                hint(ui, v.codec.to_uppercase());
             }
-        });
-        ui.checkbox(&mut o.copy_video, tr!("Jen zkopírovat", "Copy only")).on_hover_text(tr!("Video se nepřekóduje (okamžité, beze ztráty). Rozlišení, FPS a kvalita se ignorují.", "The video is not re-encoded (instant, lossless). Resolution, FPS and quality are ignored."));
-        if let Some(v) = sv {
-            hint(ui, v.codec.to_uppercase());
-        }
-    });
+        },
+    );
     if o.copy_video {
-        ui.label(muted(tr!("Video se nepřekóduje (okamžité, beze ztráty). Rozlišení, FPS a kvalita se ignorují.", "The video is not re-encoded (instant, lossless). Resolution, FPS and quality are ignored.")).size(12.5));
+        ui.label(
+            muted(tr!(
+                "Video se nepřekóduje (okamžité, beze ztráty). Rozlišení, FPS a kvalita se ignorují.",
+                "The video is not re-encoded (instant, lossless). Resolution, FPS and quality are ignored."
+            ))
+            .size(12.5),
+        );
     } else {
         let id = if o.vcodec == "auto" { default_vcodec(ext) } else { o.vcodec.as_str() };
         let vc = vcodec(id).unwrap_or(&VCODECS[0]);
 
         // ── rychlost / preset ──
-        let speed_tip = tr!("Quality = nejlepší výsledek (pomalejší), Speed = nejrychlejší (o něco větší soubor).", "Quality = best result (slower), Speed = fastest (slightly bigger file).");
+        let speed_tip = tr!(
+            "Quality = nejlepší výsledek (pomalejší), Speed = nejrychlejší (o něco větší soubor).",
+            "Quality = best result (slower), Speed = fastest (slightly bigger file)."
+        );
         if gpu.is_some() || !adv {
             row_t(ui, tr!("Rychlost", "Speed"), speed_tip, |ui| {
                 let before = o.preset;
-                segmented(ui, &mut o.preset, &[(Preset::Quality, "Quality"), (Preset::Balanced, "Balanced"), (Preset::Speed, "Speed")]);
+                segmented(
+                    ui,
+                    &mut o.preset,
+                    &[(Preset::Quality, "Quality"), (Preset::Balanced, "Balanced"), (Preset::Speed, "Speed")],
+                );
                 if o.preset != before && gpu.is_none() {
                     apply_cpu_preset(o);
                 }
@@ -381,12 +521,22 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                         });
                     });
                 }
-                "av1" => row_t(ui, "Preset (SVT-AV1)", tr!("0 = nejpomalejší a nejlepší, 13 = nejrychlejší.", "0 = slowest and best, 13 = fastest."), |ui| {
-                    ui.add(egui::Slider::new(&mut o.svt_preset, 0..=13));
-                }),
-                "vp9" => row_t(ui, tr!("Rychlost (VP9)", "Speed (VP9)"), tr!("0 = nejlepší kvalita, 8 = nejrychlejší.", "0 = best quality, 8 = fastest."), |ui| {
-                    ui.add(egui::Slider::new(&mut o.vp9_speed, 0..=8));
-                }),
+                "av1" => row_t(
+                    ui,
+                    "Preset (SVT-AV1)",
+                    tr!("0 = nejpomalejší a nejlepší, 13 = nejrychlejší.", "0 = slowest and best, 13 = fastest."),
+                    |ui| {
+                        ui.add(egui::Slider::new(&mut o.svt_preset, 0..=13));
+                    },
+                ),
+                "vp9" => row_t(
+                    ui,
+                    tr!("Rychlost (VP9)", "Speed (VP9)"),
+                    tr!("0 = nejlepší kvalita, 8 = nejrychlejší.", "0 = best quality, 8 = fastest."),
+                    |ui| {
+                        ui.add(egui::Slider::new(&mut o.vp9_speed, 0..=8));
+                    },
+                ),
                 _ => {}
             }
         }
@@ -408,9 +558,21 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                     }
                     o.qp = o.qp.clamp(lo, hi);
                     let (lbl, tip) = if b.higher_is_better() {
-                        (tr!("Kvalita (1–100)", "Quality (1–100)"), tr!("Vyšší číslo = lepší kvalita a větší soubor.", "Higher number = better quality and a bigger file."))
+                        (
+                            tr!("Kvalita (1–100)", "Quality (1–100)"),
+                            tr!(
+                                "Vyšší číslo = lepší kvalita a větší soubor.",
+                                "Higher number = better quality and a bigger file."
+                            ),
+                        )
                     } else {
-                        (tr!("Kvalita (QP)", "Quality (QP)"), tr!("Nižší číslo = lepší kvalita a větší soubor. Typicky 18–26 u H.264/HEVC.", "Lower number = better quality and a bigger file. Typically 18–26 for H.264/HEVC."))
+                        (
+                            tr!("Kvalita (QP)", "Quality (QP)"),
+                            tr!(
+                                "Nižší číslo = lepší kvalita a větší soubor. Typicky 18–26 u H.264/HEVC.",
+                                "Lower number = better quality and a bigger file. Typically 18–26 for H.264/HEVC."
+                            ),
+                        )
                     };
                     row_t(ui, lbl, tip, |ui| {
                         dv_u32(ui, &mut o.qp, lo..=hi, "", "", 0.2);
@@ -434,29 +596,56 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                     if o.crf == 0 {
                         o.crf = 4;
                     }
-                    row_t(ui, tr!("Kvalita (q:v)", "Quality (q:v)"), tr!("Nižší číslo = lepší kvalita.", "Lower number = better quality."), |ui| {
-                        dv_u32(ui, &mut o.crf, 1..=31, "", "", 0.1);
-                        ui.add(egui::Slider::new(&mut o.crf, 1..=31).show_value(false));
-                    });
+                    row_t(
+                        ui,
+                        tr!("Kvalita (q:v)", "Quality (q:v)"),
+                        tr!("Nižší číslo = lepší kvalita.", "Lower number = better quality."),
+                        |ui| {
+                            dv_u32(ui, &mut o.crf, 1..=31, "", "", 0.1);
+                            ui.add(egui::Slider::new(&mut o.crf, 1..=31).show_value(false));
+                        },
+                    );
                 } else {
-                    ui.label(muted(tr!("Profesionální / bezeztrátový kodek – kvalita je daná profilem.", "Professional / lossless codec – quality is set by the profile.")).size(12.5));
+                    ui.label(
+                        muted(tr!(
+                            "Profesionální / bezeztrátový kodek – kvalita je daná profilem.",
+                            "Professional / lossless codec – quality is set by the profile."
+                        ))
+                        .size(12.5),
+                    );
                 }
             }
             _ => {
-                row_t(ui, tr!("Bitrate videa", "Video bitrate"), tr!("Cílový bitrate videa. Orientačně: 1080p ≈ 6–10 Mb/s (6000–10000 kb/s), 4K ≈ 20–40 Mb/s.", "Target video bitrate. Rule of thumb: 1080p ≈ 6–10 Mb/s (6000–10000 kb/s), 4K ≈ 20–40 Mb/s."), |ui| {
-                    dv_u32(ui, &mut o.vkbps, 50..=2_000_000, "kb/s", "", 50.0);
-                    ui.add(egui::Slider::new(&mut o.vkbps, 300..=120_000).logarithmic(true).show_value(false));
-                    if let Some(v) = sv {
-                        if v.bit_rate > 0 {
-                            hint(ui, crate::probe::fmt_bitrate(v.bit_rate));
+                row_t(
+                    ui,
+                    tr!("Bitrate videa", "Video bitrate"),
+                    tr!(
+                        "Cílový bitrate videa. Orientačně: 1080p ≈ 6–10 Mb/s (6000–10000 kb/s), 4K ≈ 20–40 Mb/s.",
+                        "Target video bitrate. Rule of thumb: 1080p ≈ 6–10 Mb/s (6000–10000 kb/s), 4K ≈ 20–40 Mb/s."
+                    ),
+                    |ui| {
+                        dv_u32(ui, &mut o.vkbps, 50..=2_000_000, "kb/s", "", 50.0);
+                        ui.add(egui::Slider::new(&mut o.vkbps, 300..=120_000).logarithmic(true).show_value(false));
+                        if let Some(v) = sv {
+                            if v.bit_rate > 0 {
+                                hint(ui, crate::probe::fmt_bitrate(v.bit_rate));
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 if adv {
-                    row_t(ui, tr!("Max. bitrate / buffer", "Max bitrate / buffer"), tr!("Volitelný strop pro špičky (VBR) a velikost bufferu. 0 = automaticky.", "Optional cap for peaks (VBR) and the buffer size. 0 = automatic."), |ui| {
-                        dv_u32(ui, &mut o.maxrate, 0..=2_000_000, "kb/s", "Auto", 50.0);
-                        dv_u32(ui, &mut o.bufsize, 0..=4_000_000, "kb", "Auto", 50.0);
-                    });
+                    row_t(
+                        ui,
+                        tr!("Max. bitrate / buffer", "Max bitrate / buffer"),
+                        tr!(
+                            "Volitelný strop pro špičky (VBR) a velikost bufferu. 0 = automaticky.",
+                            "Optional cap for peaks (VBR) and the buffer size. 0 = automatic."
+                        ),
+                        |ui| {
+                            dv_u32(ui, &mut o.maxrate, 0..=2_000_000, "kb/s", "Auto", 50.0);
+                            dv_u32(ui, &mut o.bufsize, 0..=4_000_000, "kb", "Auto", 50.0);
+                        },
+                    );
                 }
             }
         }
@@ -506,21 +695,34 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
         }
 
         // ── rozlišení a FPS ──
-        let res_tip = tr!("Velikost výstupu. 'Zdroj' ponechá původní. Zadej jen šířku NEBO výšku, aby se zachoval poměr stran.", "Output size. 'Source' keeps the original. Set only the width OR the height to keep the aspect ratio.");
+        let res_tip = tr!(
+            "Velikost výstupu. 'Zdroj' ponechá původní. Zadej jen šířku NEBO výšku, aby se zachoval poměr stran.",
+            "Output size. 'Source' keeps the original. Set only the width OR the height to keep the aspect ratio."
+        );
         if adv {
             let (sw, sh) = sv.map(|v| (v.width, v.height)).unwrap_or((0, 0));
             // zobrazená hodnota: když je zadaná jen jedna strana, druhá se dopočítá podle poměru stran
             let even = |x: f64| ((x / 2.0).round() as u32 * 2).max(2);
-            let shown_w = if sw == 0 { None } else if o.height > 0 && sh > 0 { Some(even(sw as f64 * o.height as f64 / sh as f64)) } else { Some(sw) };
-            let shown_h = if sh == 0 { None } else if o.width > 0 && sw > 0 { Some(even(sh as f64 * o.width as f64 / sw as f64)) } else { Some(sh) };
+            let shown_w = if sw == 0 {
+                None
+            } else if o.height > 0 && sh > 0 {
+                Some(even(sw as f64 * o.height as f64 / sh as f64))
+            } else {
+                Some(sw)
+            };
+            let shown_h = if sh == 0 {
+                None
+            } else if o.width > 0 && sw > 0 {
+                Some(even(sh as f64 * o.width as f64 / sw as f64))
+            } else {
+                Some(sh)
+            };
             row_t(ui, tr!("Rozlišení", "Resolution"), res_tip, |ui| {
                 dv_u32_src(ui, &mut o.width, 0..=16384, "px", shown_w, tr!("Zdroj", "Source"), 2.0);
                 ui.label("×");
                 dv_u32_src(ui, &mut o.height, 0..=16384, "px", shown_h, tr!("Zdroj", "Source"), 2.0);
-                if o.width > 0 || o.height > 0 {
-                    if sw > 0 {
-                        hint(ui, format!("{sw}×{sh}"));
-                    }
+                if (o.width > 0 || o.height > 0) && sw > 0 {
+                    hint(ui, format!("{sw}×{sh}"));
                 }
             });
             row(ui, "", |ui| {
@@ -529,7 +731,16 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                     o.width = 0;
                     o.height = 0;
                 }
-                for (h, l) in [(2160, "4K"), (1440, "1440p"), (1080, "1080p"), (720, "720p"), (576, "576p"), (480, "480p"), (360, "360p"), (240, "240p")] {
+                for (h, l) in [
+                    (2160, "4K"),
+                    (1440, "1440p"),
+                    (1080, "1080p"),
+                    (720, "720p"),
+                    (576, "576p"),
+                    (480, "480p"),
+                    (360, "360p"),
+                    (240, "240p"),
+                ] {
                     if sh == h {
                         continue;
                     }
@@ -541,18 +752,30 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                 if o.width > 0 && o.height > 0 {
                     ui.checkbox(&mut o.keep_aspect, tr!("Zachovat poměr (pruhy)", "Keep aspect (bars)"));
                 }
-                egui::ComboBox::from_id_salt("algo").selected_text(o.scale_algo.clone()).width(90.0).show_ui(ui, |ui| {
-                    for a in ["lanczos", "bicubic", "bilinear", "spline", "area", "neighbor"] {
-                        ui.selectable_value(&mut o.scale_algo, a.to_string(), a);
-                    }
-                });
+                egui::ComboBox::from_id_salt("algo").selected_text(o.scale_algo.clone()).width(90.0).show_ui(
+                    ui,
+                    |ui| {
+                        for a in ["lanczos", "bicubic", "bilinear", "spline", "area", "neighbor"] {
+                            ui.selectable_value(&mut o.scale_algo, a.to_string(), a);
+                        }
+                    },
+                );
             });
             if (o.width % 2 == 1 || o.height % 2 == 1) && o.width + o.height > 0 && o.pix_fmt.is_empty() {
-                ui.label(RichText::new(tr!("Pozor: videa 4:2:0 potřebují sudé rozměry.", "Careful: 4:2:0 video needs even dimensions.")).color(warn()).size(12.5));
+                ui.label(
+                    RichText::new(tr!(
+                        "Pozor: videa 4:2:0 potřebují sudé rozměry.",
+                        "Careful: 4:2:0 video needs even dimensions."
+                    ))
+                    .color(warn())
+                    .size(12.5),
+                );
             }
         } else {
             row_t(ui, tr!("Rozlišení", "Resolution"), res_tip, |ui| {
-                let src_lbl = sv.map(|v| format!("{}×{}", v.width, v.height)).unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
+                let src_lbl = sv
+                    .map(|v| format!("{}×{}", v.width, v.height))
+                    .unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
                 if chip(ui, o.height == 0 && o.width == 0, &src_lbl).clicked() {
                     o.width = 0;
                     o.height = 0;
@@ -568,17 +791,26 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
                 }
             });
         }
-        let fps_tip = tr!("Snímků za sekundu. 'Zdroj' ponechá původní. Nižší FPS = menší soubor.", "Frames per second. 'Source' keeps the original. Lower FPS = smaller file.");
+        let fps_tip = tr!(
+            "Snímků za sekundu. 'Zdroj' ponechá původní. Nižší FPS = menší soubor.",
+            "Frames per second. 'Source' keeps the original. Lower FPS = smaller file."
+        );
         row_t(ui, "FPS", fps_tip, |ui| {
             let sfps = sv.map(|v| v.fps as f32).filter(|f| *f > 0.0);
             if adv {
                 dv_f32_src(ui, &mut o.fps, 0.0..=1000.0, "fps", sfps, tr!("Zdroj", "Source"), 0.05);
             }
-            let src_lbl = sfps.map(|f| format!("{} fps", fps_text(f as f64))).unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
+            let src_lbl = sfps
+                .map(|f| format!("{} fps", fps_text(f as f64)))
+                .unwrap_or_else(|| tr!("Zdroj", "Source").to_string());
             let mut list: Vec<(f32, String)> = vec![(0.0, src_lbl)];
-            let others: &[f32] = if adv { &[15.0, 23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0, 120.0] } else { &[24.0, 30.0, 60.0] };
+            let others: &[f32] = if adv {
+                &[15.0, 23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0, 120.0]
+            } else {
+                &[24.0, 30.0, 60.0]
+            };
             for f in others {
-                if sfps.map_or(false, |s| (s - f).abs() < 0.01) {
+                if sfps.is_some_and(|s| (s - f).abs() < 0.01) {
                     continue;
                 }
                 list.push((*f, fps_text(*f as f64)));
@@ -623,29 +855,73 @@ pub fn video_rows(ui: &mut Ui, o: &mut Opts, ext: &str, si: &SysInfo, probe: Opt
     audio_rows(ui, o, ext, si, probe, true, adv);
     section(ui, tr!("Ostatní", "Other"));
     trim_rows(ui, o);
-    row_t(ui, tr!("Titulky", "Subtitles"), tr!("Zachovat titulky v MKV/MP4, případně je natrvalo vypálit do obrazu ze souboru .srt/.ass.", "Keep subtitles in MKV/MP4, or burn them permanently into the picture from an .srt/.ass file."), |ui| {
-        ui.checkbox(&mut o.keep_subs, tr!("Zachovat", "Keep"));
-        if adv {
-            ui.add(egui::TextEdit::singleline(&mut o.burn_sub).hint_text(tr!("vypálit ze souboru (.srt/.ass)…", "burn in from file (.srt/.ass)…")).desired_width(260.0));
-            if ui.button(ph::FOLDER_OPEN).clicked() {
-                if let Some(f) = rfd::FileDialog::new().add_filter(tr!("Titulky", "Subtitles"), &["srt", "ass", "ssa", "vtt"]).pick_file() {
-                    o.burn_sub = f.to_string_lossy().to_string();
+    row_t(
+        ui,
+        tr!("Titulky", "Subtitles"),
+        tr!(
+            "Zachovat titulky v MKV/MP4, případně je natrvalo vypálit do obrazu ze souboru .srt/.ass.",
+            "Keep subtitles in MKV/MP4, or burn them permanently into the picture from an .srt/.ass file."
+        ),
+        |ui| {
+            ui.checkbox(&mut o.keep_subs, tr!("Zachovat", "Keep"));
+            if adv {
+                ui.add(
+                    egui::TextEdit::singleline(&mut o.burn_sub)
+                        .hint_text(tr!("vypálit ze souboru (.srt/.ass)…", "burn in from file (.srt/.ass)…"))
+                        .desired_width(260.0),
+                );
+                if ui.button(ph::FOLDER_OPEN).clicked() {
+                    if let Some(f) = rfd::FileDialog::new()
+                        .add_filter(tr!("Titulky", "Subtitles"), &["srt", "ass", "ssa", "vtt"])
+                        .pick_file()
+                    {
+                        o.burn_sub = f.to_string_lossy().to_string();
+                    }
                 }
             }
-        }
-    });
-    row_t(ui, "Metadata", tr!("Odstraní tagy, kapitoly a další metadata ze souboru.", "Removes tags, chapters and other metadata from the file."), |ui| {
-        ui.checkbox(&mut o.strip_meta, tr!("Odstranit metadata a kapitoly", "Remove metadata and chapters"));
-    });
+        },
+    );
+    row_t(
+        ui,
+        "Metadata",
+        tr!(
+            "Odstraní tagy, kapitoly a další metadata ze souboru.",
+            "Removes tags, chapters and other metadata from the file."
+        ),
+        |ui| {
+            ui.checkbox(&mut o.strip_meta, tr!("Odstranit metadata a kapitoly", "Remove metadata and chapters"));
+        },
+    );
 }
 
 pub fn extra_args_row(ui: &mut Ui, o: &mut Opts) {
-    row_t(ui, tr!("Vlastní ffmpeg argumenty", "Custom ffmpeg arguments"), tr!("Pro experty: další volby ffmpegu, které se přidají těsně před výstupní soubor.", "For experts: extra ffmpeg options appended right before the output file."), |ui| {
-        ui.add(egui::TextEdit::singleline(&mut o.extra_args).hint_text("-metadata title=\"Hello\" -vf eq=contrast=1.2").desired_width(520.0));
-    });
+    row_t(
+        ui,
+        tr!("Vlastní ffmpeg argumenty", "Custom ffmpeg arguments"),
+        tr!(
+            "Pro experty: další volby ffmpegu, které se přidají těsně před výstupní soubor.",
+            "For experts: extra ffmpeg options appended right before the output file."
+        ),
+        |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut o.extra_args)
+                    .hint_text("-metadata title=\"Hello\" -vf eq=contrast=1.2")
+                    .desired_width(520.0),
+            );
+        },
+    );
 }
 
-pub fn panel(ui: &mut Ui, kind: Kind, fmt: &Fmt, in_ext: &str, o: &mut Opts, si: &SysInfo, probe: Option<&Probe>, adv: &mut bool) {
+pub fn panel(
+    ui: &mut Ui,
+    kind: Kind,
+    fmt: &Fmt,
+    in_ext: &str,
+    o: &mut Opts,
+    si: &SysInfo,
+    probe: Option<&Probe>,
+    adv: &mut bool,
+) {
     mode_switch(ui, adv);
     let adv = *adv;
     match fmt.class {
@@ -662,10 +938,18 @@ pub fn panel(ui: &mut Ui, kind: Kind, fmt: &Fmt, in_ext: &str, o: &mut Opts, si:
         }
         Class::AnimImage => {
             source_strip(ui, probe);
-            row_t(ui, tr!("FPS / šířka", "FPS / width"), tr!("Snímková frekvence a šířka animace. Menší hodnoty = menší soubor.", "Animation frame rate and width. Smaller values = smaller file."), |ui| {
-                ui.add(egui::Slider::new(&mut o.anim_fps, 5..=30).text("fps"));
-                ui.add(egui::Slider::new(&mut o.anim_width, 120..=1920).suffix(" px"));
-            });
+            row_t(
+                ui,
+                tr!("FPS / šířka", "FPS / width"),
+                tr!(
+                    "Snímková frekvence a šířka animace. Menší hodnoty = menší soubor.",
+                    "Animation frame rate and width. Smaller values = smaller file."
+                ),
+                |ui| {
+                    ui.add(egui::Slider::new(&mut o.anim_fps, 5..=30).text("fps"));
+                    ui.add(egui::Slider::new(&mut o.anim_width, 120..=1920).suffix(" px"));
+                },
+            );
             if fmt.ext == "webp" {
                 row_t(ui, tr!("Kvalita", "Quality"), "", |ui| {
                     ui.add(egui::Slider::new(&mut o.img_quality, 1..=100));
@@ -675,15 +959,25 @@ pub fn panel(ui: &mut Ui, kind: Kind, fmt: &Fmt, in_ext: &str, o: &mut Opts, si:
         }
         Class::FrameImage => {
             source_strip(ui, probe);
-            row_t(ui, tr!("Čas snímku", "Frame time"), tr!("V kolikáté sekundě videa se snímek uloží.", "At which second of the video the frame is taken."), |ui| {
-                dv_f32(ui, &mut o.frame_time, 0.0..=100000.0, "s", "", 0.1);
-            });
-            row_t(ui, tr!("Rozměry", "Size"), tr!("Nechej 'Zdroj' pro původní velikost.", "Leave 'Source' for the original size."), |ui| {
-                let pv = probe.and_then(|p| p.video());
-                dv_u32_src(ui, &mut o.width, 0..=16384, "px", pv.map(|v| v.width), tr!("Zdroj", "Source"), 2.0);
-                ui.label("×");
-                dv_u32_src(ui, &mut o.height, 0..=16384, "px", pv.map(|v| v.height), tr!("Zdroj", "Source"), 2.0);
-            });
+            row_t(
+                ui,
+                tr!("Čas snímku", "Frame time"),
+                tr!("V kolikáté sekundě videa se snímek uloží.", "At which second of the video the frame is taken."),
+                |ui| {
+                    dv_f32(ui, &mut o.frame_time, 0.0..=100000.0, "s", "", 0.1);
+                },
+            );
+            row_t(
+                ui,
+                tr!("Rozměry", "Size"),
+                tr!("Nechej 'Zdroj' pro původní velikost.", "Leave 'Source' for the original size."),
+                |ui| {
+                    let pv = probe.and_then(|p| p.video());
+                    dv_u32_src(ui, &mut o.width, 0..=16384, "px", pv.map(|v| v.width), tr!("Zdroj", "Source"), 2.0);
+                    ui.label("×");
+                    dv_u32_src(ui, &mut o.height, 0..=16384, "px", pv.map(|v| v.height), tr!("Zdroj", "Source"), 2.0);
+                },
+            );
             row_t(ui, tr!("Kvalita", "Quality"), "", |ui| {
                 ui.add(egui::Slider::new(&mut o.img_quality, 1..=100));
             });
@@ -691,86 +985,188 @@ pub fn panel(ui: &mut Ui, kind: Kind, fmt: &Fmt, in_ext: &str, o: &mut Opts, si:
         Class::Image | Class::Pdf if kind == Kind::Image => {
             let lossy = ["jpg", "jpeg", "webp", "avif", "heic", "jxl", "jp2", "pdf"].contains(&fmt.ext.as_str());
             if lossy {
-                row_t(ui, tr!("Kvalita", "Quality"), tr!("Vyšší = lepší obraz a větší soubor. 85–92 je dobrý kompromis.", "Higher = better picture and a bigger file. 85–92 is a good compromise."), |ui| {
-                    ui.add(egui::Slider::new(&mut o.img_quality, 1..=100));
-                });
+                row_t(
+                    ui,
+                    tr!("Kvalita", "Quality"),
+                    tr!(
+                        "Vyšší = lepší obraz a větší soubor. 85–92 je dobrý kompromis.",
+                        "Higher = better picture and a bigger file. 85–92 is a good compromise."
+                    ),
+                    |ui| {
+                        ui.add(egui::Slider::new(&mut o.img_quality, 1..=100));
+                    },
+                );
             }
-            row_t(ui, tr!("Změna velikosti", "Resize"), tr!("Procenta původní velikosti. 0 = beze změny.", "Percent of the original size. 0 = unchanged."), |ui| {
-                dv_u32_src(ui, &mut o.resize_pct, 0..=400, "%", Some(100), tr!("Zdroj", "Source"), 1.0);
-                ui.add(egui::Slider::new(&mut o.resize_pct, 0..=400).show_value(false));
-            });
+            row_t(
+                ui,
+                tr!("Změna velikosti", "Resize"),
+                tr!("Procenta původní velikosti. 0 = beze změny.", "Percent of the original size. 0 = unchanged."),
+                |ui| {
+                    dv_u32_src(ui, &mut o.resize_pct, 0..=400, "%", Some(100), tr!("Zdroj", "Source"), 1.0);
+                    ui.add(egui::Slider::new(&mut o.resize_pct, 0..=400).show_value(false));
+                },
+            );
             if o.resize_pct == 0 && adv {
-                row_t(ui, tr!("Max. rozměry", "Max size"), tr!("Zmenší obrázek tak, aby se vešel do těchto rozměrů (zvětšovat nebude). 0 = bez omezení.", "Shrinks the image to fit these dimensions (never enlarges). 0 = no limit."), |ui| {
-                    dv_u32(ui, &mut o.max_w, 0..=20000, "px", "Auto", 5.0);
-                    ui.label("×");
-                    dv_u32(ui, &mut o.max_h, 0..=20000, "px", "Auto", 5.0);
-                });
+                row_t(
+                    ui,
+                    tr!("Max. rozměry", "Max size"),
+                    tr!(
+                        "Zmenší obrázek tak, aby se vešel do těchto rozměrů (zvětšovat nebude). 0 = bez omezení.",
+                        "Shrinks the image to fit these dimensions (never enlarges). 0 = no limit."
+                    ),
+                    |ui| {
+                        dv_u32(ui, &mut o.max_w, 0..=20000, "px", "Auto", 5.0);
+                        ui.label("×");
+                        dv_u32(ui, &mut o.max_h, 0..=20000, "px", "Auto", 5.0);
+                    },
+                );
             }
             if ["jpg", "bmp", "ppm", "pgm", "pbm", "pnm", "pcx", "wbmp"].contains(&fmt.ext.as_str()) {
-                row_t(ui, tr!("Pozadí (průhlednost)", "Background (transparency)"), tr!("Tenhle formát nemá průhlednost – průhledná místa se vyplní touto barvou.", "This format has no transparency – transparent areas are filled with this colour."), |ui| {
-                    egui::ComboBox::from_id_salt("bg").selected_text(o.img_bg.clone()).show_ui(ui, |ui| {
-                        for c in ["white", "black", "gray"] {
-                            ui.selectable_value(&mut o.img_bg, c.to_string(), c);
-                        }
-                    });
-                });
+                row_t(
+                    ui,
+                    tr!("Pozadí (průhlednost)", "Background (transparency)"),
+                    tr!(
+                        "Tenhle formát nemá průhlednost – průhledná místa se vyplní touto barvou.",
+                        "This format has no transparency – transparent areas are filled with this colour."
+                    ),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("bg").selected_text(o.img_bg.clone()).show_ui(ui, |ui| {
+                            for c in ["white", "black", "gray"] {
+                                ui.selectable_value(&mut o.img_bg, c.to_string(), c);
+                            }
+                        });
+                    },
+                );
             }
             if adv && (matches!(in_ext, "svg" | "svgz") || fmt.ext == "pdf") {
-                row_t(ui, "DPI", tr!("Rozlišení při vykreslování vektorové grafiky.", "Resolution used to render vector graphics."), |ui| {
-                    ui.add(egui::Slider::new(&mut o.dpi, 72..=600));
-                });
+                row_t(
+                    ui,
+                    "DPI",
+                    tr!("Rozlišení při vykreslování vektorové grafiky.", "Resolution used to render vector graphics."),
+                    |ui| {
+                        ui.add(egui::Slider::new(&mut o.dpi, 72..=600));
+                    },
+                );
             }
             if adv {
-                row_t(ui, "Metadata", tr!("Odstraní EXIF a barevné profily.", "Removes EXIF and colour profiles."), |ui| {
-                    ui.checkbox(&mut o.strip_meta, tr!("Odstranit EXIF a profily", "Remove EXIF and profiles"));
-                });
+                row_t(
+                    ui,
+                    "Metadata",
+                    tr!("Odstraní EXIF a barevné profily.", "Removes EXIF and colour profiles."),
+                    |ui| {
+                        ui.checkbox(&mut o.strip_meta, tr!("Odstranit EXIF a profily", "Remove EXIF and profiles"));
+                    },
+                );
             }
         }
         Class::Image | Class::Text => {
-            row_t(ui, tr!("Rozlišení (DPI)", "Resolution (DPI)"), tr!("Hustota vykreslení stránek PDF. 150 stačí na obrazovku, 300 na tisk.", "Render density of the PDF pages. 150 is enough for screens, 300 for print."), |ui| {
-                ui.add(egui::Slider::new(&mut o.dpi, 36..=600));
-            });
+            row_t(
+                ui,
+                tr!("Rozlišení (DPI)", "Resolution (DPI)"),
+                tr!(
+                    "Hustota vykreslení stránek PDF. 150 stačí na obrazovku, 300 na tisk.",
+                    "Render density of the PDF pages. 150 is enough for screens, 300 for print."
+                ),
+                |ui| {
+                    ui.add(egui::Slider::new(&mut o.dpi, 36..=600));
+                },
+            );
             if fmt.class == Class::Image && ["jpg", "webp", "avif", "heic", "jxl"].contains(&fmt.ext.as_str()) {
                 row_t(ui, tr!("Kvalita", "Quality"), "", |ui| {
                     ui.add(egui::Slider::new(&mut o.img_quality, 1..=100));
                 });
             }
-            row_t(ui, tr!("Heslo PDF", "PDF password"), tr!("Jen pokud je PDF zamčené.", "Only if the PDF is locked."), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut o.password).password(true).desired_width(200.0));
-            });
+            row_t(
+                ui,
+                tr!("Heslo PDF", "PDF password"),
+                tr!("Jen pokud je PDF zamčené.", "Only if the PDF is locked."),
+                |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut o.password).password(true).desired_width(200.0));
+                },
+            );
         }
         Class::Doc | Class::Pdf => {
             if fmt.class == Class::Pdf {
-                row_t(ui, tr!("Papír / písmo", "Paper / font"), tr!("Velikost stránky a písma ve výsledném PDF.", "Page size and font size in the resulting PDF."), |ui| {
-                    egui::ComboBox::from_id_salt("paper").selected_text(o.paper.clone()).show_ui(ui, |ui| {
-                        for c in ["a4", "a5", "a3", "us-letter", "us-legal"] {
-                            ui.selectable_value(&mut o.paper, c.to_string(), c);
-                        }
-                    });
-                    ui.add(egui::Slider::new(&mut o.font_pt, 8..=18).suffix(" pt"));
-                });
+                row_t(
+                    ui,
+                    tr!("Papír / písmo", "Paper / font"),
+                    tr!("Velikost stránky a písma ve výsledném PDF.", "Page size and font size in the resulting PDF."),
+                    |ui| {
+                        egui::ComboBox::from_id_salt("paper").selected_text(o.paper.clone()).show_ui(ui, |ui| {
+                            for c in ["a4", "a5", "a3", "us-letter", "us-legal"] {
+                                ui.selectable_value(&mut o.paper, c.to_string(), c);
+                            }
+                        });
+                        ui.add(egui::Slider::new(&mut o.font_pt, 8..=18).suffix(" pt"));
+                    },
+                );
             }
-            row_t(ui, tr!("Obsah", "Contents"), tr!("Vloží automatický obsah (TOC) podle nadpisů.", "Adds an automatic table of contents based on headings."), |ui| {
-                ui.checkbox(&mut o.toc, tr!("Vložit obsah (TOC)", "Add table of contents"));
-            });
+            row_t(
+                ui,
+                tr!("Obsah", "Contents"),
+                tr!(
+                    "Vloží automatický obsah (TOC) podle nadpisů.",
+                    "Adds an automatic table of contents based on headings."
+                ),
+                |ui| {
+                    ui.checkbox(&mut o.toc, tr!("Vložit obsah (TOC)", "Add table of contents"));
+                },
+            );
         }
         Class::Archive => {
             if fmt.extra != "extract" {
-                row_t(ui, tr!("Komprese", "Compression"), tr!("0 = bez komprese (nejrychlejší), 9 = nejmenší soubor.", "0 = no compression (fastest), 9 = smallest file."), |ui| {
-                    ui.add(egui::Slider::new(&mut o.arc_level, 0..=9));
-                });
+                row_t(
+                    ui,
+                    tr!("Komprese", "Compression"),
+                    tr!(
+                        "0 = bez komprese (nejrychlejší), 9 = nejmenší soubor.",
+                        "0 = no compression (fastest), 9 = smallest file."
+                    ),
+                    |ui| {
+                        ui.add(egui::Slider::new(&mut o.arc_level, 0..=9));
+                    },
+                );
             }
             if ["zip", "7z"].contains(&fmt.ext.as_str()) || kind == Kind::Archive {
-                row_t(ui, tr!("Heslo", "Password"), tr!("ZIP/7z: šifrování AES-256. Při rozbalování zadej heslo archivu.", "ZIP/7z: AES-256 encryption. When extracting, enter the archive's password."), |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut o.password).password(true).desired_width(200.0));
-                });
+                row_t(
+                    ui,
+                    tr!("Heslo", "Password"),
+                    tr!(
+                        "ZIP/7z: šifrování AES-256. Při rozbalování zadej heslo archivu.",
+                        "ZIP/7z: AES-256 encryption. When extracting, enter the archive's password."
+                    ),
+                    |ui| {
+                        ui.add(egui::TextEdit::singleline(&mut o.password).password(true).desired_width(200.0));
+                    },
+                );
             }
         }
         Class::Subtitle => {
-            ui.label(muted(tr!("Titulky se převádějí bez dalšího nastavení.", "Subtitles are converted without further settings.")).size(12.5));
+            ui.label(
+                muted(tr!(
+                    "Titulky se převádějí bez dalšího nastavení.",
+                    "Subtitles are converted without further settings."
+                ))
+                .size(12.5),
+            );
+        }
+        Class::Office => {
+            let note = if crate::office::available() {
+                tr!(
+                    "Převádí LibreOffice – vzhled dokumentu zůstane jako v originálu.",
+                    "Converted by LibreOffice – the document keeps its original look."
+                )
+            } else {
+                tr!(
+                    "Potřebuje doplněk LibreOffice (stáhne se jednou, pak funguje offline).",
+                    "Needs the LibreOffice add-on (downloaded once, then works offline)."
+                )
+            };
+            ui.label(muted(note).size(12.5));
         }
     }
-    if adv && matches!(fmt.class, Class::Video | Class::Audio | Class::AnimImage | Class::FrameImage | Class::Subtitle) {
+    if adv && matches!(fmt.class, Class::Video | Class::Audio | Class::AnimImage | Class::FrameImage | Class::Subtitle)
+    {
         section(ui, tr!("Expertní", "Expert"));
         extra_args_row(ui, o);
     }

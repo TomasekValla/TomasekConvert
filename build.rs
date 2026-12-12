@@ -33,6 +33,8 @@ const TOOLS: &[Tool] = &[
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    // The new Slint UI (3.0); slint-build tracks the .slint files itself.
+    slint_build::compile("ui/app.slint").expect("ui/app.slint");
     embed_windows_resources();
     println!("cargo:rerun-if-env-changed=TC_ZSTD_LEVEL");
     println!("cargo:rerun-if-env-changed=TC_NO_BUNDLE");
@@ -128,7 +130,9 @@ impl Plat<'_> {
                 if self.os == "macos" {
                     // statické buildy pro macOS (BtbN je nemá)
                     let a = if arm { "arm64" } else { "amd64" };
-                    let u = url_or("TC_FFMPEG_URL", || format!("https://ffmpeg.martin-riedl.de/redirect/latest/macos/{a}/release/ffmpeg.zip"));
+                    let u = url_or("TC_FFMPEG_URL", || {
+                        format!("https://ffmpeg.martin-riedl.de/redirect/latest/macos/{a}/release/ffmpeg.zip")
+                    });
                     let up = format!("https://ffmpeg.martin-riedl.de/redirect/latest/macos/{a}/release/ffprobe.zip");
                     return vec![src(u, &[("ffmpeg", "ffmpeg")]), src(up, &[("ffprobe", "ffprobe")])];
                 }
@@ -138,7 +142,9 @@ impl Plat<'_> {
                     (_, false) => ("linux64", "tar.xz"),
                     (_, true) => ("linuxarm64", "tar.xz"),
                 };
-                let u = url_or("TC_FFMPEG_URL", || format!("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-{name}-gpl.{ext}"));
+                let u = url_or("TC_FFMPEG_URL", || {
+                    format!("https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-{name}-gpl.{ext}")
+                });
                 if win {
                     vec![src(u, &[("bin/ffmpeg.exe", "ffmpeg.exe"), ("bin/ffprobe.exe", "ffprobe.exe")])]
                 } else {
@@ -154,7 +160,9 @@ impl Plat<'_> {
                     (_, "aarch64") => (format!("pandoc-{tag}-arm64-macOS.zip"), "/bin/pandoc"),
                     _ => (format!("pandoc-{tag}-x86_64-macOS.zip"), "/bin/pandoc"),
                 };
-                let u = url_or("TC_PANDOC_URL", || format!("https://github.com/jgm/pandoc/releases/download/{tag}/{asset}"));
+                let u = url_or("TC_PANDOC_URL", || {
+                    format!("https://github.com/jgm/pandoc/releases/download/{tag}/{asset}")
+                });
                 vec![src(u, &[(ext, if win { "pandoc.exe" } else { "pandoc" })])]
             }
             "typst" => {
@@ -166,7 +174,9 @@ impl Plat<'_> {
                     (_, "aarch64") => "aarch64-apple-darwin.tar.xz",
                     _ => "x86_64-apple-darwin.tar.xz",
                 };
-                let u = url_or("TC_TYPST_URL", || format!("https://github.com/typst/typst/releases/latest/download/typst-{triple}"));
+                let u = url_or("TC_TYPST_URL", || {
+                    format!("https://github.com/typst/typst/releases/latest/download/typst-{triple}")
+                });
                 vec![src(u, &[(if win { "typst.exe" } else { "/typst" }, if win { "typst.exe" } else { "typst" })])]
             }
             "pdfium" => {
@@ -178,7 +188,9 @@ impl Plat<'_> {
                     (_, "aarch64") => ("pdfium-mac-arm64.tgz", "lib/libpdfium.dylib", "libpdfium.dylib"),
                     _ => ("pdfium-mac-x64.tgz", "lib/libpdfium.dylib", "libpdfium.dylib"),
                 };
-                let u = url_or("TC_PDFIUM_URL", || format!("https://github.com/bblanchon/pdfium-binaries/releases/latest/download/{asset}"));
+                let u = url_or("TC_PDFIUM_URL", || {
+                    format!("https://github.com/bblanchon/pdfium-binaries/releases/latest/download/{asset}")
+                });
                 vec![src(u, &[(inner, out_name)])]
             }
             _ => Vec::new(),
@@ -191,9 +203,7 @@ impl Plat<'_> {
 fn agent(follow_redirects: bool) -> ureq::Agent {
     // systémové certifikáty (funguje i za firemní/školní proxy)
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    let mut b = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(Duration::from_secs(3600)));
+    let mut b = ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(3600)));
     if !follow_redirects {
         b = b.max_redirects(0).max_redirects_will_error(false).http_status_as_error(false);
     }
@@ -203,10 +213,8 @@ fn agent(follow_redirects: bool) -> ureq::Agent {
 /// Zjistí poslední tag z GitHubu přes přesměrování (bez API limitů).
 fn latest_tag(repo: &str) -> String {
     let url = format!("https://github.com/{repo}/releases/latest");
-    let resp = agent(false)
-        .get(&url)
-        .call()
-        .unwrap_or_else(|e| panic!("Nepodařilo se zjistit poslední verzi {repo}: {e}"));
+    let resp =
+        agent(false).get(&url).call().unwrap_or_else(|e| panic!("Nepodařilo se zjistit poslední verzi {repo}: {e}"));
     let loc = resp
         .headers()
         .get("location")
@@ -247,7 +255,6 @@ fn url_or(env_name: &str, default: impl FnOnce() -> String) -> String {
 }
 
 // ───────────────────────────── rozbalování ─────────────────────────────
-
 
 /// Stáhne archiv (zip / tar.gz / tgz / tar.xz) a vytáhne z něj požadované soubory do `stage`.
 fn fetch_extract(cache: &Path, source: &Source, stage: &Path) {
@@ -326,7 +333,11 @@ fn prep_qpdf(cache: &Path, stage: &Path) {
         let name = e.name().replace('\\', "/");
         if let Some(pos) = name.rfind("/bin/") {
             let file = &name[pos + 5..];
-            if !file.is_empty() && (file.ends_with(".exe") || file.ends_with(".dll")) && !file.starts_with("fix-qdf") && !file.starts_with("zlib-flate") {
+            if !file.is_empty()
+                && (file.ends_with(".exe") || file.ends_with(".dll"))
+                && !file.starts_with("fix-qdf")
+                && !file.starts_with("zlib-flate")
+            {
                 let mut out = File::create(stage.join(file)).unwrap();
                 io::copy(&mut e, &mut out).unwrap();
                 if file == "qpdf.exe" {
@@ -399,15 +410,12 @@ fn prep_magick(cache: &Path, stage: &Path) {
         )
     });
     let z = download(cache, &url);
-    let mut rd = sevenz_rust2::ArchiveReader::open(&z, sevenz_rust2::Password::empty())
-        .unwrap_or_else(|e| panic!("7z: {e}"));
+    let mut rd =
+        sevenz_rust2::ArchiveReader::open(&z, sevenz_rust2::Password::empty()).unwrap_or_else(|e| panic!("7z: {e}"));
     let mut got_magick = false;
     rd.for_each_entries(|entry, reader| {
         let name = entry.name().to_lowercase();
-        let keep = name == "magick.exe"
-            || name.ends_with(".xml")
-            || name.ends_with(".icc")
-            || name == "license.txt";
+        let keep = name == "magick.exe" || name.ends_with(".xml") || name.ends_with(".icc") || name == "license.txt";
         if keep && !entry.is_directory() {
             let mut out = File::create(stage.join(entry.name()))?;
             io::copy(reader, &mut out)?;

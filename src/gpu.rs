@@ -97,7 +97,10 @@ impl Backend {
     pub fn pix_ok(self, want: &str, codec: &str) -> bool {
         match want {
             "" | "yuv420p" | "nv12" => true,
-            "yuv420p10le" | "p010le" => matches!(codec, "hevc" | "av1") && self != Backend::VideoToolbox || (self == Backend::VideoToolbox && codec == "hevc"),
+            "yuv420p10le" | "p010le" => {
+                matches!(codec, "hevc" | "av1") && self != Backend::VideoToolbox
+                    || (self == Backend::VideoToolbox && codec == "hevc")
+            }
             _ => false,
         }
     }
@@ -158,14 +161,25 @@ pub fn classify(output: &str) -> Fail {
     let low = output.to_lowercase();
     // NVENC: "Driver does not support the required nvenc API version. Required: 13.0 Found: 12.1"
     //        "The minimum required Nvidia driver for nvenc is 570.0 or newer"
-    if low.contains("driver does not support the required nvenc api") || low.contains("minimum required nvidia driver") {
-        let min = low.split("minimum required nvidia driver for nvenc is ").nth(1).and_then(|t| t.split_whitespace().next()).map(|v| v.trim_end_matches('.').to_string()).or_else(|| {
-            let req = low.split("required: ").nth(1)?.split_whitespace().next()?.to_string();
-            nvenc_min_driver(&req).map(|v| v.to_string())
-        });
+    if low.contains("driver does not support the required nvenc api") || low.contains("minimum required nvidia driver")
+    {
+        let min = low
+            .split("minimum required nvidia driver for nvenc is ")
+            .nth(1)
+            .and_then(|t| t.split_whitespace().next())
+            .map(|v| v.trim_end_matches('.').to_string())
+            .or_else(|| {
+                let req = low.split("required: ").nth(1)?.split_whitespace().next()?.to_string();
+                nvenc_min_driver(&req).map(|v| v.to_string())
+            });
         return Fail::DriverTooOld(min);
     }
-    if low.contains("cannot load nvcuda") || low.contains("cannot load libcuda") || low.contains("cannot load nvencodeapi") || low.contains("cannot load libnvidia-encode") || low.contains("amfrt") && low.contains("failed to open") {
+    if low.contains("cannot load nvcuda")
+        || low.contains("cannot load libcuda")
+        || low.contains("cannot load nvencodeapi")
+        || low.contains("cannot load libnvidia-encode")
+        || low.contains("amfrt") && low.contains("failed to open")
+    {
         return Fail::NoLibrary;
     }
     if low.contains("no capable devices found")
@@ -227,7 +241,10 @@ mod tests {
 
     #[test]
     fn classifies_missing_device_and_library() {
-        assert_eq!(classify("[av1_nvenc @ 0x1] OpenEncodeSessionEx failed: unsupported device (2): (no details)"), Fail::NoDevice);
+        assert_eq!(
+            classify("[av1_nvenc @ 0x1] OpenEncodeSessionEx failed: unsupported device (2): (no details)"),
+            Fail::NoDevice
+        );
         assert_eq!(classify("[h264_nvenc @ 0x1] Cannot load nvEncodeAPI64.dll"), Fail::NoLibrary);
         assert!(matches!(classify("something odd\n\nlast line\n"), Fail::Other(l) if l == "last line"));
     }

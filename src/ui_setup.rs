@@ -20,7 +20,13 @@ fn dots(ui: &mut Ui, step: usize) {
         ui.spacing_mut().item_spacing.x = 6.0;
         for i in 0..STEPS {
             let (rect, _) = ui.allocate_exact_size(vec2(if i == step { 26.0 } else { 9.0 }, 9.0), egui::Sense::hover());
-            let c = if i == step { accent() } else if i < step { accent().gamma_multiply(0.5) } else { chip_off() };
+            let c = if i == step {
+                accent()
+            } else if i < step {
+                accent().gamma_multiply(0.5)
+            } else {
+                chip_off()
+            };
             ui.painter().rect_filled(rect, egui::CornerRadius::same(5), c);
         }
         ui.add_space(8.0);
@@ -250,15 +256,30 @@ pub fn update_banner(app: &mut App, ui: &mut Ui) {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("{}  {} {}", ph::ARROW_CIRCLE_UP, tr!("Je tu nová verze", "A new version is available:"), u.version)).font(bold(15.0)).color(accent_fg()));
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  {} {}",
+                            ph::ARROW_CIRCLE_UP,
+                            tr!("Je tu nová verze", "A new version is available:"),
+                            u.version
+                        ))
+                        .font(bold(15.0))
+                        .color(accent_fg()),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ghost_button(ui, tr!("Později", "Later")).clicked() {
                             action = Some("dismiss");
                         }
-                        if ghost_button(ui, &format!("{}  {}", ph::LIST_BULLETS, tr!("Co je nového", "What's new"))).clicked() {
+                        if ghost_button(ui, &format!("{}  {}", ph::LIST_BULLETS, tr!("Co je nového", "What's new")))
+                            .clicked()
+                        {
                             action = Some("notes");
                         }
-                        let label = if u.mode == InstallMode::Manual { format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Stáhnout", "Download")) } else { format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Aktualizovat", "Update")) };
+                        let label = if u.mode == InstallMode::Manual {
+                            format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Stáhnout", "Download"))
+                        } else {
+                            format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Aktualizovat", "Update"))
+                        };
                         if primary_button(ui, &label).clicked() {
                             action = Some("download");
                         }
@@ -270,7 +291,15 @@ pub fn update_banner(app: &mut App, ui: &mut Ui) {
         UpdateState::Downloading(u, f) => {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(format!("{}  {} {}", ph::DOWNLOAD_SIMPLE, tr!("Stahuji verzi", "Downloading version"), u.version)).font(bold(14.5)));
+                ui.label(
+                    RichText::new(format!(
+                        "{}  {} {}",
+                        ph::DOWNLOAD_SIMPLE,
+                        tr!("Stahuji verzi", "Downloading version"),
+                        u.version
+                    ))
+                    .font(bold(14.5)),
+                );
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), egui::Sense::hover());
                 ui.painter().rect_filled(rect, egui::CornerRadius::same(5), chip_off());
                 let mut r = rect;
@@ -283,13 +312,35 @@ pub fn update_banner(app: &mut App, ui: &mut Ui) {
             card(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("{}  {} {}", ph::CHECK_CIRCLE, tr!("Verze připravena k instalaci:", "Ready to install version"), u.version)).font(bold(15.0)).color(good()));
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  {} {}",
+                            ph::CHECK_CIRCLE,
+                            tr!("Verze připravena k instalaci:", "Ready to install version"),
+                            u.version
+                        ))
+                        .font(bold(15.0))
+                        .color(good()),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ghost_button(ui, tr!("Později", "Later")).clicked() {
                             action = Some("dismiss");
                         }
                         ui.add_enabled_ui(!app.any_running(), |ui| {
-                            if primary_button(ui, &format!("{}  {}", ph::ARROWS_CLOCKWISE, tr!("Restartovat a aktualizovat", "Restart and update"))).on_disabled_hover_text(tr!("Počkej, až doběhnou převody.", "Wait until the conversions finish.")).clicked() {
+                            if primary_button(
+                                ui,
+                                &format!(
+                                    "{}  {}",
+                                    ph::ARROWS_CLOCKWISE,
+                                    tr!("Restartovat a aktualizovat", "Restart and update")
+                                ),
+                            )
+                            .on_disabled_hover_text(tr!(
+                                "Počkej, až doběhnou převody.",
+                                "Wait until the conversions finish."
+                            ))
+                            .clicked()
+                            {
                                 action = Some("apply");
                             }
                         });
@@ -302,7 +353,10 @@ pub fn update_banner(app: &mut App, ui: &mut Ui) {
             card(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(tr!("Instaluji aktualizaci, appka se za chvíli restartuje…", "Installing the update, the app restarts in a moment…"));
+                    ui.label(tr!(
+                        "Instaluji aktualizaci, appka se za chvíli restartuje…",
+                        "Installing the update, the app restarts in a moment…"
+                    ));
                 });
             });
             ui.add_space(8.0);

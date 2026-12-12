@@ -49,13 +49,26 @@ impl Tools {
         };
 
         let exe = |n: &str| format!("{n}{}", std::env::consts::EXE_SUFFIX);
-        let pdfium_lib = if cfg!(windows) { "pdfium.dll" } else if cfg!(target_os = "macos") { "libpdfium.dylib" } else { "libpdfium.so" };
+        let pdfium_lib = if cfg!(windows) {
+            "pdfium.dll"
+        } else if cfg!(target_os = "macos") {
+            "libpdfium.dylib"
+        } else {
+            "libpdfium.so"
+        };
         let ffmpeg = get("ffmpeg", FFMPEG, &exe("ffmpeg"), Some("ffmpeg"));
         // ImageMagick 7 = "magick"; na Linuxu často jen starší "convert" (na Windows ne – to je jiný program)
-        let magick = get("magick", MAGICK, &exe("magick"), Some("magick")).or_else(|| if cfg!(windows) { None } else { find_in_path("convert") });
+        let magick = get("magick", MAGICK, &exe("magick"), Some("magick")).or_else(|| {
+            if cfg!(windows) {
+                None
+            } else {
+                find_in_path("convert")
+            }
+        });
         let pandoc = get("pandoc", PANDOC, &exe("pandoc"), Some("pandoc"));
         let typst = get("typst", TYPST, &exe("typst"), Some("typst"));
-        let pdfium = get("pdfium", PDFIUM, pdfium_lib, None).or_else(|| std::env::var_os("TC_PDFIUM").map(PathBuf::from).filter(|p| p.exists()));
+        let pdfium = get("pdfium", PDFIUM, pdfium_lib, None)
+            .or_else(|| std::env::var_os("TC_PDFIUM").map(PathBuf::from).filter(|p| p.exists()));
         // Windows: qpdf.exe + DLL vedle sebe; Linux/macOS: oficiální rozložení bin/qpdf + lib/
         let qpdf_rel = if cfg!(windows) { exe("qpdf") } else { "bin/qpdf".to_string() };
         let qpdf = get("qpdf", QPDF, &qpdf_rel, Some("qpdf"));

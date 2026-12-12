@@ -7,10 +7,12 @@ use std::{
 };
 
 /// pdfium-render dovolí navázat knihovnu jen jednou za proces -> držíme jedinou sdílenou instanci.
-fn pdfium(ctx: &JobCtx) -> Res<&'static Pdfium> {
+pub(crate) fn pdfium(ctx: &JobCtx) -> Res<&'static Pdfium> {
     static PDFIUM: std::sync::OnceLock<Result<Pdfium, String>> = std::sync::OnceLock::new();
     let r = PDFIUM.get_or_init(|| {
-        let lib = ctx.tools.pdfium.as_ref().ok_or_else(|| tr!("pdfium (renderování PDF) není k dispozici", "pdfium (PDF rendering) is not available").to_string())?;
+        let lib = ctx.tools.pdfium.as_ref().ok_or_else(|| {
+            tr!("pdfium (renderování PDF) není k dispozici", "pdfium (PDF rendering) is not available").to_string()
+        })?;
         let b = Pdfium::bind_to_library(lib).map_err(|e| format!("pdfium: {e}"))?;
         Ok(Pdfium::new(b))
     });
@@ -21,7 +23,9 @@ pub fn pdf_to_images(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
     let o = &job.opts;
     let pdfium = pdfium(ctx)?;
     let pw = if o.password.is_empty() { None } else { Some(o.password.as_str()) };
-    let doc = pdfium.load_pdf_from_file(&job.input, pw).map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
+    let doc = pdfium
+        .load_pdf_from_file(&job.input, pw)
+        .map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
     let n = doc.pages().len() as usize;
     let stem = stem_of(&job.input);
     let dir = unique_path(job.out_dir.join(&stem));
@@ -40,7 +44,9 @@ pub fn pdf_to_images(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
             return Err(CANCELLED.into());
         }
         ctx.shared.set_note(trf!("Stránka {} z {n}", "Page {} of {n}", i + 1));
-        let bmp = page.render_with_config(&PdfRenderConfig::new().scale_page_by_factor(scale)).map_err(|e| format!("render: {e}"))?;
+        let bmp = page
+            .render_with_config(&PdfRenderConfig::new().scale_page_by_factor(scale))
+            .map_err(|e| format!("render: {e}"))?;
         let img = bmp.as_image().map_err(|e| format!("render: {e}"))?;
         let target = dir.join(format!("{stem}-{:0width$}.{ext}", i + 1));
         if ext == "png" && !o.strip_meta {
@@ -56,14 +62,23 @@ pub fn pdf_to_images(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
         ctx.shared.set_frac((i + 1) as f32 / n as f32);
     }
     let bytes_out = path_size(&dir);
-    Ok(Outcome { outputs: vec![dir], bytes_in: path_size(&job.input), bytes_out, engine: Engine::Cpu, detail: trf!("{n} stránek · {} DPI · pdfium", "{n} pages · {} DPI · pdfium", o.dpi), media_secs: 0.0 })
+    Ok(Outcome {
+        outputs: vec![dir],
+        bytes_in: path_size(&job.input),
+        bytes_out,
+        engine: Engine::Cpu,
+        detail: trf!("{n} stránek · {} DPI · pdfium", "{n} pages · {} DPI · pdfium", o.dpi),
+        media_secs: 0.0,
+    })
 }
 
 pub fn pdf_to_text(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
     let o = &job.opts;
     let pdfium = pdfium(ctx)?;
     let pw = if o.password.is_empty() { None } else { Some(o.password.as_str()) };
-    let doc = pdfium.load_pdf_from_file(&job.input, pw).map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
+    let doc = pdfium
+        .load_pdf_from_file(&job.input, pw)
+        .map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
     let n = doc.pages().len() as usize;
     let mut text = String::new();
     for (i, page) in doc.pages().iter().enumerate() {
@@ -76,19 +91,28 @@ pub fn pdf_to_text(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
     }
     let out = unique_path(job.out_dir.join(format!("{}.txt", stem_of(&job.input))));
     fs::write(&out, text).map_err(|e| e.to_string())?;
-    Ok(Outcome::simple(vec![out.clone()], path_size(&job.input), path_size(&out), trf!("{n} stránek · text", "{n} pages · text")))
+    Ok(Outcome::simple(
+        vec![out.clone()],
+        path_size(&job.input),
+        path_size(&out),
+        trf!("{n} stránek · text", "{n} pages · text"),
+    ))
 }
 
 /// Znaky povolené v XML 1.0 (EPUB, DOCX, ODT i HTML výstupy jsou XML).
 fn xml_ok(c: char) -> bool {
-    (!c.is_control() || matches!(c, '\n' | '\r' | '\t')) && !matches!(c as u32, 0xFDD0..=0xFDEF | 0xFFFE | 0xFFFF | 0x1FFFE | 0x1FFFF | 0x2FFFE | 0x2FFFF)
+    (!c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+        && !matches!(c as u32, 0xFDD0..=0xFDEF | 0xFFFE | 0xFFFF | 0x1FFFE | 0x1FFFF | 0x2FFFE | 0x2FFFF)
 }
 
 fn clean_text(t: &str) -> String {
     // pdfium značí dělení slov znakem U+0002; ostatní řídicí znaky zahodíme
     t.replace('\u{2}', "\u{AD}")
         .chars()
-        .filter(|c| (!c.is_control() || matches!(c, '\n' | '\r' | '\t')) && !matches!(*c as u32, 0xFDD0..=0xFDEF | 0xFFFE | 0xFFFF | 0x1FFFE | 0x1FFFF | 0x2FFFE | 0x2FFFF))
+        .filter(|c| {
+            (!c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+                && !matches!(*c as u32, 0xFDD0..=0xFDEF | 0xFFFE | 0xFFFF | 0x1FFFE | 0x1FFFF | 0x2FFFE | 0x2FFFF)
+        })
         .collect()
 }
 
@@ -156,7 +180,8 @@ fn page_text(page: &PdfPage) -> String {
     let body = by_size.iter().max_by_key(|e| e.1).map(|e| e.0 as f32 / 2.0).unwrap_or(0.0);
     // nadpisy: řádky výrazně větší než běžný text; úroveň podle pořadí velikostí v dokumentu (největší = H1)
     let is_heading = |l: &Line| body > 0.0 && l.size / body > 1.12 && l.text.chars().count() < 140;
-    let mut head_sizes: Vec<i32> = lines.iter().filter(|l| is_heading(l)).map(|l| (l.size * 2.0).round() as i32).collect();
+    let mut head_sizes: Vec<i32> =
+        lines.iter().filter(|l| is_heading(l)).map(|l| (l.size * 2.0).round() as i32).collect();
     head_sizes.sort_unstable_by(|a, b| b.cmp(a));
     head_sizes.dedup();
     let mut out = String::new();
@@ -186,7 +211,7 @@ fn page_text(page: &PdfPage) -> String {
 fn strip_markers(t: &str) -> String {
     t.lines()
         .map(|l| match l.strip_prefix('\u{1}') {
-            Some(rest) => rest.splitn(2, '\u{1}').nth(1).unwrap_or("").to_string(),
+            Some(rest) => rest.split_once('\u{1}').map(|x| x.1).unwrap_or("").to_string(),
             None => l.to_string(),
         })
         .collect::<Vec<_>>()
@@ -197,7 +222,8 @@ fn strip_markers(t: &str) -> String {
 fn extract_pages(ctx: &JobCtx, input: &Path, pw: &str, progress: f32) -> Res<Vec<String>> {
     let pdfium = pdfium(ctx)?;
     let pw = if pw.is_empty() { None } else { Some(pw) };
-    let doc = pdfium.load_pdf_from_file(input, pw).map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
+    let doc =
+        pdfium.load_pdf_from_file(input, pw).map_err(|e| trf!("PDF nelze otevřít: {e}", "Cannot open the PDF: {e}"))?;
     let n = doc.pages().len() as usize;
     let mut out = Vec::with_capacity(n);
     for (i, page) in doc.pages().iter().enumerate() {
@@ -265,7 +291,7 @@ pub fn reflow(pages: &[String]) -> Vec<Block> {
             // značka nadpisu: \u{1}H2\u{1}text
             flush(&mut cur, &mut blocks);
             let level: u8 = rest.chars().nth(1).and_then(|c| c.to_digit(10)).unwrap_or(2) as u8;
-            let text = rest.splitn(2, '\u{1}').nth(1).unwrap_or("").trim().to_string();
+            let text = rest.split_once('\u{1}').map(|x| x.1).unwrap_or("").trim().to_string();
             if !text.is_empty() {
                 blocks.push(Block::Heading(level, text));
             }
@@ -294,7 +320,10 @@ pub fn reflow(pages: &[String]) -> Vec<Block> {
                 let starts_upper = l.chars().next().map(|c| c.is_uppercase() || c.is_ascii_digit()).unwrap_or(false);
                 let short_prev = last_len * 100 < maxlen * 55;
                 let hyphen_join = text.ends_with('-') && l.chars().next().map(|c| c.is_lowercase()).unwrap_or(false);
-                if !bullet && !hyphen_join && (short_prev || (ends_sentence && starts_upper && last_len * 100 < maxlen * 85)) {
+                if !bullet
+                    && !hyphen_join
+                    && (short_prev || (ends_sentence && starts_upper && last_len * 100 < maxlen * 85))
+                {
                     blocks.push(Block::Para(text));
                     cur = Some((false, l.clone(), l.chars().count()));
                 } else {
@@ -399,7 +428,12 @@ pub fn pdf_to_doc(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
         bytes_in: path_size(&job.input),
         bytes_out: path_size(&out),
         engine: Engine::Cpu,
-        detail: trf!("{} stránek · text z PDF → {} (bez obrázků a rozvržení)", "{} pages · text from the PDF → {} (without images and layout)", pages.len(), job.fmt.extra),
+        detail: trf!(
+            "{} stránek · text z PDF → {} (bez obrázků a rozvržení)",
+            "{} pages · text from the PDF → {} (without images and layout)",
+            pages.len(),
+            job.fmt.extra
+        ),
         media_secs: 0.0,
     })
 }
@@ -511,15 +545,73 @@ pub enum PageMode {
 }
 
 pub enum PdfTask {
-    Merge { inputs: Vec<PathBuf>, out_dir: PathBuf, name: String, pw: String },
-    ToPdf { inputs: Vec<PathBuf>, merge: bool, out_dir: PathBuf, name: String, opts: Opts, si: std::sync::Arc<crate::hw::SysInfo> },
-    SplitEvery { input: PathBuf, n: u32, out_dir: PathBuf, pw: String },
-    SplitRanges { input: PathBuf, ranges: String, out_dir: PathBuf, pw: String },
-    Pages { input: PathBuf, spec: String, mode: PageMode, out_dir: PathBuf, pw: String },
-    Rotate { input: PathBuf, angle: i32, spec: String, out_dir: PathBuf, pw: String },
-    Optimize { input: PathBuf, linearize: bool, out_dir: PathBuf, pw: String },
-    Encrypt { input: PathBuf, user: String, owner: String, out_dir: PathBuf },
-    Decrypt { input: PathBuf, out_dir: PathBuf, pw: String },
+    Merge {
+        inputs: Vec<PathBuf>,
+        out_dir: PathBuf,
+        name: String,
+        pw: String,
+    },
+    ToPdf {
+        inputs: Vec<PathBuf>,
+        merge: bool,
+        out_dir: PathBuf,
+        name: String,
+        opts: Opts,
+        si: std::sync::Arc<crate::hw::SysInfo>,
+    },
+    SplitEvery {
+        input: PathBuf,
+        n: u32,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    SplitRanges {
+        input: PathBuf,
+        ranges: String,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    Pages {
+        input: PathBuf,
+        spec: String,
+        mode: PageMode,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    Rotate {
+        input: PathBuf,
+        angle: i32,
+        spec: String,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    Optimize {
+        input: PathBuf,
+        linearize: bool,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    Encrypt {
+        input: PathBuf,
+        user: String,
+        owner: String,
+        out_dir: PathBuf,
+    },
+    Decrypt {
+        input: PathBuf,
+        out_dir: PathBuf,
+        pw: String,
+    },
+    /// Page numbers ("2 / 9"), a diagonal text watermark and / or flattened forms and annotations.
+    Stamp {
+        input: PathBuf,
+        numbers: bool,
+        num_pos: i32,
+        text: String,
+        flatten: bool,
+        out_dir: PathBuf,
+        pw: String,
+    },
 }
 
 fn out_named(dir: &Path, input: &Path, suffix: &str) -> PathBuf {
@@ -551,7 +643,12 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
                     if ctx.shared.cancelled() {
                         return Err(CANCELLED.into());
                     }
-                    ctx.shared.set_note(trf!("Soubor {} z {n}: {}", "File {} of {n}: {}", i + 1, inp.file_name().unwrap_or_default().to_string_lossy()));
+                    ctx.shared.set_note(trf!(
+                        "Soubor {} z {n}: {}",
+                        "File {} of {n}: {}",
+                        i + 1,
+                        inp.file_name().unwrap_or_default().to_string_lossy()
+                    ));
                     let ext = full_ext(inp);
                     let dst = tmp.join(format!("{i:04}.pdf"));
                     let kind = detect_kind(&ext, &si);
@@ -571,7 +668,26 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
                         Kind::Document => {
                             crate::doc::run_pandoc(ctx, inp, &ext, "typst", &dst, &opts, true, None)?;
                         }
-                        _ => return Err(trf!("{}: tento typ souboru nelze převést do PDF", "{}: this file type cannot be converted to PDF", inp.display())),
+                        Kind::Office => {
+                            if !crate::office::available() {
+                                return Err(trf!(
+                                    "{}: na PowerPoint, Excel a podobné je potřeba doplněk LibreOffice (Nastavení)",
+                                    "{}: PowerPoint, Excel and similar need the LibreOffice add-on (Settings)",
+                                    inp.display()
+                                ));
+                            }
+                            let pdf = crate::office::run_lo(ctx, inp, &ext, "pdf", &tmp)?;
+                            fs::rename(&pdf, &dst)
+                                .or_else(|_| fs::copy(&pdf, &dst).map(|_| ()))
+                                .map_err(|e| e.to_string())?;
+                        }
+                        _ => {
+                            return Err(trf!(
+                                "{}: tento typ souboru nelze převést do PDF",
+                                "{}: this file type cannot be converted to PDF",
+                                inp.display()
+                            ))
+                        }
                     }
                     parts.push((inp.clone(), dst));
                     ctx.shared.set_frac((i + 1) as f32 / n as f32 * if do_merge { 0.9 } else { 1.0 });
@@ -603,11 +719,21 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
             let dir = unique_path(out_dir.join(trf!("{} (rozděleno)", "{} (split)", stem_of(&input))));
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let mut a = pwarg(&pw);
-            a.extend([input.to_string_lossy().to_string(), format!("--split-pages={}", n.max(1)), dir.join(format!("{}.pdf", stem_of(&input))).to_string_lossy().to_string()]);
+            a.extend([
+                input.to_string_lossy().to_string(),
+                format!("--split-pages={}", n.max(1)),
+                dir.join(format!("{}.pdf", stem_of(&input))).to_string_lossy().to_string(),
+            ]);
             qpdf(ctx, a)?;
             ctx.shared.set_frac(1.0);
-            let files: Vec<PathBuf> = fs::read_dir(&dir).map(|r| r.filter_map(Result::ok).map(|e| e.path()).collect()).unwrap_or_default();
-            Ok(Outcome::simple(vec![dir.clone()], path_size(&input), path_size(&dir), trf!("{} souborů po {} stranách", "{} files of {} pages each", files.len(), n)))
+            let files: Vec<PathBuf> =
+                fs::read_dir(&dir).map(|r| r.filter_map(Result::ok).map(|e| e.path()).collect()).unwrap_or_default();
+            Ok(Outcome::simple(
+                vec![dir.clone()],
+                path_size(&input),
+                path_size(&dir),
+                trf!("{} souborů po {} stranách", "{} files of {} pages each", files.len(), n),
+            ))
         }
         PdfTask::SplitRanges { input, ranges, out_dir, pw } => {
             let dir = unique_path(out_dir.join(trf!("{} (rozděleno)", "{} (split)", stem_of(&input))));
@@ -615,21 +741,42 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
             let parts: Vec<&str> = ranges.split(';').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
             for (i, r) in parts.iter().enumerate() {
                 let mut a = pwarg(&pw);
-                a.extend([input.to_string_lossy().to_string(), s("--pages"), s("."), r.to_string(), s("--"), dir.join(format!("{} - {}.pdf", stem_of(&input), r.replace(',', "_"))).to_string_lossy().to_string()]);
+                a.extend([
+                    input.to_string_lossy().to_string(),
+                    s("--pages"),
+                    s("."),
+                    r.to_string(),
+                    s("--"),
+                    dir.join(format!("{} - {}.pdf", stem_of(&input), r.replace(',', "_")))
+                        .to_string_lossy()
+                        .to_string(),
+                ]);
                 qpdf(ctx, a)?;
                 ctx.shared.set_frac((i + 1) as f32 / parts.len() as f32);
             }
-            Ok(Outcome::simple(vec![dir.clone()], path_size(&input), path_size(&dir), trf!("{} částí", "{} parts", parts.len())))
+            Ok(Outcome::simple(
+                vec![dir.clone()],
+                path_size(&input),
+                path_size(&dir),
+                trf!("{} částí", "{} parts", parts.len()),
+            ))
         }
         PdfTask::Pages { input, spec, mode, out_dir, pw } => {
-            let n = page_count(&ctx.tools, &input, &pw).ok_or(tr!("Nelze zjistit počet stránek (heslo?)", "Cannot read the page count (password?)"))?;
+            let n = page_count(&ctx.tools, &input, &pw)
+                .ok_or(tr!("Nelze zjistit počet stránek (heslo?)", "Cannot read the page count (password?)"))?;
             let range = match mode {
                 PageMode::Extract => {
-                    parse_pages(&spec, n).ok_or(tr!("Neplatný výběr stránek (příklad: 1-3,7,9-z)", "Invalid page selection (example: 1-3,7,9-z)"))?;
+                    parse_pages(&spec, n).ok_or(tr!(
+                        "Neplatný výběr stránek (příklad: 1-3,7,9-z)",
+                        "Invalid page selection (example: 1-3,7,9-z)"
+                    ))?;
                     spec.replace(' ', "")
                 }
                 PageMode::Delete => {
-                    let sel = parse_pages(&spec, n).ok_or(tr!("Neplatný výběr stránek (příklad: 2,5-7)", "Invalid page selection (example: 2,5-7)"))?;
+                    let sel = parse_pages(&spec, n).ok_or(tr!(
+                        "Neplatný výběr stránek (příklad: 2,5-7)",
+                        "Invalid page selection (example: 2,5-7)"
+                    ))?;
                     let keep: Vec<bool> = sel.iter().enumerate().map(|(i, v)| i > 0 && !v).collect();
                     let r = ranges_of(&keep);
                     if r.is_empty() {
@@ -650,7 +797,14 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
             };
             let out = out_named(&out_dir, &input, suffix);
             let mut a = pwarg(&pw);
-            a.extend([input.to_string_lossy().to_string(), s("--pages"), s("."), range.clone(), s("--"), out.to_string_lossy().to_string()]);
+            a.extend([
+                input.to_string_lossy().to_string(),
+                s("--pages"),
+                s("."),
+                range.clone(),
+                s("--"),
+                out.to_string_lossy().to_string(),
+            ]);
             qpdf(ctx, a)?;
             ctx.shared.set_frac(1.0);
             done(vec![out], path_size(&input), trf!("stránky {range}", "pages {range}"))
@@ -668,7 +822,12 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
         PdfTask::Optimize { input, linearize, out_dir, pw } => {
             let out = out_named(&out_dir, &input, tr!("(optimalizováno)", "(optimised)"));
             let mut a = pwarg(&pw);
-            a.extend([s("--object-streams=generate"), s("--compress-streams=y"), s("--recompress-flate"), s("--compression-level=9")]);
+            a.extend([
+                s("--object-streams=generate"),
+                s("--compress-streams=y"),
+                s("--recompress-flate"),
+                s("--compression-level=9"),
+            ]);
             if linearize {
                 a.push(s("--linearize"));
             }
@@ -680,9 +839,63 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
         PdfTask::Encrypt { input, user, owner, out_dir } => {
             let out = out_named(&out_dir, &input, tr!("(zamčeno)", "(locked)"));
             let owner = if owner.is_empty() { user.clone() } else { owner };
-            qpdf(ctx, vec![s("--encrypt"), user, owner, s("256"), s("--"), input.to_string_lossy().to_string(), out.to_string_lossy().to_string()])?;
+            qpdf(
+                ctx,
+                vec![
+                    s("--encrypt"),
+                    user,
+                    owner,
+                    s("256"),
+                    s("--"),
+                    input.to_string_lossy().to_string(),
+                    out.to_string_lossy().to_string(),
+                ],
+            )?;
             ctx.shared.set_frac(1.0);
             done(vec![out], path_size(&input), "AES-256")
+        }
+        PdfTask::Stamp { input, numbers, num_pos, text, flatten, out_dir, pw } => {
+            let text = text.trim().to_string();
+            if !numbers && text.is_empty() && !flatten {
+                return Err(tr!(
+                    "Zapni čísla stránek, napiš vodoznak nebo zapni zploštění.",
+                    "Turn on page numbers, type a watermark or turn on flattening."
+                )
+                .into());
+            }
+            let out = out_named(&out_dir, &input, tr!("(označeno)", "(stamped)"));
+            let mut a = pwarg(&pw);
+            if flatten {
+                a.extend([s("--generate-appearances"), s("--flatten-annotations=all")]);
+            }
+            a.push(input.to_string_lossy().to_string());
+            let mut overlay = None;
+            if numbers || !text.is_empty() {
+                let sizes = page_sizes(ctx, &input, &pw)?;
+                let ov = app_dir().join("tmp").join(format!("stamp-{}.pdf", unix_now()));
+                let _ = fs::create_dir_all(ov.parent().unwrap());
+                fs::write(&ov, stamp_pdf(&sizes, numbers, num_pos, &text)).map_err(|e| e.to_string())?;
+                a.extend([s("--overlay"), ov.to_string_lossy().to_string(), s("--")]);
+                overlay = Some(ov);
+            }
+            a.push(out.to_string_lossy().to_string());
+            let r = qpdf(ctx, a);
+            if let Some(ov) = overlay {
+                let _ = fs::remove_file(ov);
+            }
+            r?;
+            ctx.shared.set_frac(1.0);
+            let mut what = Vec::new();
+            if numbers {
+                what.push(tr!("čísla stránek", "page numbers"));
+            }
+            if !text.is_empty() {
+                what.push(tr!("vodoznak", "watermark"));
+            }
+            if flatten {
+                what.push(tr!("zploštěno", "flattened"));
+            }
+            done(vec![out], path_size(&input), what.join(" · "))
         }
         PdfTask::Decrypt { input, out_dir, pw } => {
             let out = out_named(&out_dir, &input, tr!("(odemčeno)", "(unlocked)"));
@@ -693,4 +906,158 @@ pub fn run(ctx: &JobCtx, task: PdfTask) -> Res<Outcome> {
             done(vec![out], path_size(&input), tr!("heslo odstraněno", "password removed"))
         }
     }
+}
+
+// ───────────────────────────── stamping (page numbers, watermark) ─────────────────────────────
+
+/// Visible size of every page in points (MediaBox, inherited from the page tree when needed; /Rotate 90 / 270 swaps
+/// width and height), from qpdf's JSON.
+pub fn page_sizes(ctx: &JobCtx, input: &Path, pw: &str) -> Res<Vec<(f64, f64)>> {
+    let q = ctx.tools.qpdf.as_ref().ok_or(tr!("qpdf není k dispozici", "qpdf is not available"))?;
+    let out = command(q)
+        .args(pwarg(pw))
+        .args(["--json=2", "--json-key=pages", "--json-key=qpdf"])
+        .arg(input)
+        .output()
+        .map_err(|e| format!("qpdf: {e}"))?;
+    let j: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|_| String::from_utf8_lossy(&out.stderr).trim().to_string())?;
+    let objs = j["qpdf"].get(1).cloned().unwrap_or_default();
+    let get = |r: &str| objs.get(format!("obj:{r}")).map(|o| o["value"].clone());
+    let mut sizes = Vec::new();
+    for pg in j["pages"].as_array().cloned().unwrap_or_default() {
+        let mut node = pg["object"].as_str().and_then(get);
+        let (mut mb, mut rot) = (None, None);
+        for _ in 0..32 {
+            let Some(n) = node.take() else { break };
+            if mb.is_none() {
+                mb = n.get("/MediaBox").and_then(|v| v.as_array().cloned());
+            }
+            if rot.is_none() {
+                rot = n.get("/Rotate").and_then(|v| v.as_i64());
+            }
+            node = n.get("/Parent").and_then(|v| v.as_str()).and_then(get);
+        }
+        let b: Vec<f64> = mb.unwrap_or_default().iter().filter_map(|v| v.as_f64()).collect();
+        let (w, h) = if b.len() == 4 { ((b[2] - b[0]).abs(), (b[3] - b[1]).abs()) } else { (595.0, 842.0) };
+        sizes.push(if rot.unwrap_or(0).rem_euclid(180) == 90 { (h, w) } else { (w, h) });
+    }
+    if sizes.is_empty() {
+        return Err(tr!("V PDF jsem nenašel stránky", "No pages found in the PDF").into());
+    }
+    Ok(sizes)
+}
+
+/// Text in WinAnsi (the built-in PDF fonts): Latin-1 and š ž as they are, other accented letters without the accent.
+fn win_ansi(text: &str) -> Vec<u8> {
+    let mut v = Vec::new();
+    for ch in text.chars() {
+        let b = match ch {
+            '(' | ')' | '\\' => {
+                v.push(b'\\');
+                ch as u8
+            }
+            ' '..='~' => ch as u8,
+            '\u{a0}'..='\u{ff}' => ch as u32 as u8,
+            'Š' => 0x8a,
+            'š' => 0x9a,
+            'Ž' => 0x8e,
+            'ž' => 0x9e,
+            '–' => 0x96,
+            '—' => 0x97,
+            '„' => 0x84,
+            '“' => 0x93,
+            '”' => 0x94,
+            '…' => 0x85,
+            'č' | 'ć' => b'c',
+            'Č' | 'Ć' => b'C',
+            'ř' => b'r',
+            'Ř' => b'R',
+            'ě' => 0xe9,
+            'Ě' => 0xc9,
+            'ů' => 0xfa,
+            'Ů' => 0xda,
+            'ň' => b'n',
+            'Ň' => b'N',
+            'ť' => b't',
+            'Ť' => b'T',
+            'ď' => b'd',
+            'Ď' => b'D',
+            'ľ' | 'ĺ' => b'l',
+            'Ľ' | 'Ĺ' => b'L',
+            'ŕ' => b'r',
+            'Ŕ' => b'R',
+            _ => b'?',
+        };
+        v.push(b);
+    }
+    v
+}
+
+/// A PDF with one page per source page (same visible size) holding only the stamps; qpdf lays it over the source.
+pub fn stamp_pdf(sizes: &[(f64, f64)], numbers: bool, num_pos: i32, text: &str) -> Vec<u8> {
+    let n = sizes.len();
+    let mut objs: Vec<Vec<u8>> = Vec::new();
+    // 1 catalog, 2 pages, 3 Helvetica, 4 Helvetica-Bold, 5 transparency, then (page, content) per page.
+    objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 6 + i * 2)).collect();
+    objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes());
+    objs.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec());
+    objs.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_vec());
+    objs.push(b"<< /Type /ExtGState /ca 0.18 /CA 0.18 >>".to_vec());
+    let wm = win_ansi(text);
+    let wm_chars = text.chars().count().max(1) as f64;
+    for (i, &(w, h)) in sizes.iter().enumerate() {
+        let mut cs: Vec<u8> = Vec::new();
+        if !text.is_empty() {
+            // Along the diagonal, about 70 % of it long, centred.
+            let a = h.atan2(w);
+            let diag = (w * w + h * h).sqrt();
+            let size = (diag * 0.7 / (wm_chars * 0.62)).clamp(12.0, 140.0);
+            let tw = wm_chars * 0.62 * size;
+            let (ca, sa) = (a.cos(), a.sin());
+            let x = w / 2.0 - ca * tw / 2.0 + sa * size * 0.35;
+            let y = h / 2.0 - sa * tw / 2.0 - ca * size * 0.35;
+            cs.extend(
+                format!("q /GS1 gs 0.45 g BT /F2 {size:.1} Tf {ca:.4} {sa:.4} {:.4} {ca:.4} {x:.2} {y:.2} Tm (", -sa)
+                    .into_bytes(),
+            );
+            cs.extend(&wm);
+            cs.extend(b") Tj ET Q\n");
+        }
+        if numbers {
+            let label = format!("{} / {n}", i + 1);
+            let size = 10.0;
+            let tw: f64 = label.chars().map(|c| if c.is_ascii_digit() { 0.556 } else { 0.278 }).sum::<f64>() * size;
+            let margin = 24.0_f64.min(h / 20.0).max(8.0);
+            let x = if num_pos == 1 { w - margin - tw } else { (w - tw) / 2.0 };
+            cs.extend(format!("q 0.2 g BT /F1 {size} Tf {x:.2} {margin:.2} Td ({label}) Tj ET Q\n").into_bytes());
+        }
+        objs.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.2} {h:.2}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /ExtGState << /GS1 5 0 R >> >> /Contents {} 0 R >>",
+                7 + i * 2
+            )
+            .into_bytes(),
+        );
+        let mut stream = format!("<< /Length {} >>\nstream\n", cs.len()).into_bytes();
+        stream.extend(cs);
+        stream.extend(b"\nendstream");
+        objs.push(stream);
+    }
+    let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
+    let mut offsets = Vec::new();
+    for (k, o) in objs.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n", k + 1).into_bytes());
+        out.extend(o);
+        out.extend(b"\nendobj\n");
+    }
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).into_bytes());
+    for off in offsets {
+        out.extend(format!("{off:010} 00000 n \n").into_bytes());
+    }
+    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).into_bytes());
+    out
 }

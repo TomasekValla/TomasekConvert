@@ -1,0 +1,281 @@
+// First-run wizard: four short steps over the main window. Every choice is applied at once through the same
+// setting(key, value) callback as the Settings page, so there is no separate logic to keep in sync.
+// Motion: the card rises in on a spring, steps slide sideways with a cross-fade, the dots stretch like rubber.
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Chip, Label, Muted, IconText } from "components.slint";
+import { SettingsView, Toggle, Row } from "settings.slint";
+
+component Dots inherits HorizontalLayout {
+    in property <int> step;
+    in property <int> count;
+    spacing: 6px;
+    alignment: start;
+    for i in count: Rectangle {
+        width: i == step ? 26px : 9px;
+        height: 9px;
+        border-radius: 4.5px;
+        background: i == step ? Theme.accent : i < step ? Theme.accent.transparentize(50%) : Theme.card-hi;
+        animate width { duration: Motion.t-move; easing: Motion.bouncy; }
+        animate background { duration: Motion.t-fade; easing: Motion.ease; }
+    }
+}
+
+// One step: icon, title and description on top, the rows (children) below.
+component Page inherits VerticalLayout {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> text;
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 14px;
+        padding-top: 6px;
+        padding-bottom: 4px;
+        Rectangle {
+            width: 52px;
+            height: 52px;
+            border-radius: 26px;
+            background: Theme.accent-soft;
+            IconText { text: root.icon; font-size: 26px; color: Theme.accent-fg; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Label { text: root.title; font-size: 26px; font-weight: 800; }
+            Muted { text: root.text; wrap: word-wrap; font-size: 14px; }
+        }
+    }
+    @children
+}
+
+export component Wizard inherits Rectangle {
+    in-out property <int> step;      // 0..3
+    in property <SettingsView> s;
+    in property <[color]> palette;
+    callback setting(string, string);
+    callback done;
+    property <int> count: 4;
+    // Entrance (set in init) and exit (Finish / Skip play the way out, then report done).
+    property <bool> shown;
+    property <bool> leaving;
+    property <bool> open: self.shown && !self.leaving;
+    property <length> travel: 36px; // how far a step slides while it fades
+    // Set one frame after creation: a value set in init is taken as the start value and would not animate.
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; } }
+
+    Rectangle {
+        background: Theme.scrim;
+        opacity: root.open ? 1 : 0;
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+    }
+    TouchArea { } // the main window behind gets no clicks
+
+    // Leaves after the way-out animation; the window then removes the wizard.
+    Timer {
+        interval: 200ms;
+        running: root.leaving;
+        triggered => { root.done(); }
+    }
+
+    card := Card {
+        x: (parent.width - self.width) / 2;
+        y: max(30px, (parent.height - self.height) / 2) + (root.open ? 0px : 16px);
+        property <float> k: root.open ? 1 : 0.97;
+        transform-scale: self.k * 100%;
+        animate k { duration: Motion.t-move; easing: Motion.smooth; }
+        width: min(parent.width - 60px, 680px);
+        height: max(lay.preferred-height, 560px);
+        opacity: root.open ? 1 : 0;
+        animate y { duration: Motion.t-move; easing: Motion.smooth; }
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        lay := VerticalLayout {
+            padding: 30px;
+            padding-top: 26px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Dots { step: root.step; count: root.count; }
+                }
+                Muted { text: L.t("Krok \{root.step + 1} ze \{root.count}", "Step \{root.step + 1} of \{root.count}"); font-size: 12.5px; horizontal-stretch: 0; }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: L.t("Přeskočit", "Skip"); small: true; clicked => { root.leaving = true; } }
+            }
+
+            // All four steps exist side by side; the current one sits at x = 0, the others wait 70 px left or
+            // right, faded out and hidden (so they take no clicks).
+            deck := Rectangle {
+                vertical-stretch: 1;
+                min-height: max(max(p0.preferred-height, p1.preferred-height), max(p2.preferred-height, p3.preferred-height));
+
+                p0 := Page {
+                    x: (0 - root.step) * root.travel; y: 0; // top-aligned (the default would centre it in the deck)
+                    width: parent.width;
+                    height: self.preferred-height;
+                    opacity: root.step == 0 ? 1 : 0;
+                    visible: self.opacity > 0.02;
+                    animate x { duration: 200ms; easing: Motion.ease; }
+                    animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+                    icon: Icon.sparkle;
+                    title: L.t("Vítej v TomasekConvert", "Welcome to TomasekConvert");
+                    text: L.t("Pár rychlých voleb a appka bude podle tebe. Všechno jde později změnit v Nastavení.", "A few quick choices and the app is set up your way. Everything can be changed later in Settings.");
+                    VerticalLayout {
+                        Row {
+                            title: L.t("Jazyk", "Language");
+                            Chip { text: "Čeština"; selected: s.lang == "cs"; clicked => { root.setting("lang", "cs"); } }
+                            Chip { text: "English"; selected: s.lang == "en"; clicked => { root.setting("lang", "en"); } }
+                        }
+                        Row {
+                            title: L.t("Režim", "Theme");
+                            Chip { text: L.t("Tmavý", "Dark"); icon: Icon.moon; selected: s.dark; clicked => { root.setting("dark", "1"); } }
+                            Chip { text: L.t("Světlý", "Light"); icon: Icon.sun; selected: !s.dark; clicked => { root.setting("dark", "0"); } }
+                        }
+                        Row {
+                            title: L.t("Barva", "Colour");
+                            hint: L.t("Mění se hned.", "Changes right away.");
+                            for c[i] in root.palette: Rectangle {
+                                width: 26px;
+                                height: 26px;
+                                border-radius: 13px;
+                                background: c;
+                                border-width: i == s.accent-index ? 3px : sw.has-hover ? 2px : 0px;
+                                border-color: Theme.text;
+                                animate border-width { duration: Motion.t-hover; easing: Motion.snappy; }
+                                property <float> k: sw.pressed ? 0.92 : sw.has-hover ? 1.1 : 1;
+                                animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+                                transform-scale: self.k * 100%;
+                                sw := TouchArea { mouse-cursor: pointer; clicked => { root.setting("accent", i); } }
+                            }
+                        }
+                    }
+                }
+
+                p1 := Page {
+                    x: (1 - root.step) * root.travel; y: 0;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    opacity: root.step == 1 ? 1 : 0;
+                    visible: self.opacity > 0.02;
+                    animate x { duration: 200ms; easing: Motion.ease; }
+                    animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+                    icon: Icon.bolt;
+                    title: L.t("Grafická karta a Office", "Graphics card and Office");
+                    text: L.t("Videa se kódují na grafické kartě, kde to jde – je to mnohonásobně rychlejší.", "Videos are encoded on the graphics card where possible - many times faster.");
+                    VerticalLayout {
+                        Row {
+                            title: L.t("Výchozí kodér videa", "Default video encoder");
+                            hint: s.gpu-name != "" ? L.t("Našel jsem: ", "Found: ") + s.gpu-name : L.t("Grafickou kartu s enkodérem jsem nenašel – převádí procesor.", "No graphics card with an encoder found - the processor converts.");
+                            Chip { text: "GPU"; selected: s.gpu; clicked => { root.setting("gpu", "1"); } }
+                            Chip { text: "CPU"; selected: !s.gpu; clicked => { root.setting("gpu", "0"); } }
+                        }
+                        Row {
+                            title: L.t("Office soubory", "Office files");
+                            hint: s.addon-installed && !s.addon-busy ? L.t("Nainstalováno – převádí se offline.", "Installed - converts offline.") : s.addon-status;
+                            if !s.addon-installed && !s.addon-busy: Button { text: L.t("Stáhnout (376 MB)", "Download (376 MB)"); icon: Icon.download; small: true; clicked => { root.setting("addon", "install"); } }
+                            if s.addon-installed: IconText { text: Icon.check-circle; font-size: 22px; color: Theme.good; }
+                        }
+                        Muted {
+                            text: L.t("PowerPoint, Excel a starý Word převádí doplněk LibreOffice. Stáhnout ho můžeš i později – appka si o něj řekne sama.", "PowerPoint, Excel and old Word files are converted by the LibreOffice add-on. You can also get it later - the app asks when it needs it.");
+                            wrap: word-wrap;
+                            font-size: 12.5px;
+                        }
+                    }
+                }
+
+                p2 := Page {
+                    x: (2 - root.step) * root.travel; y: 0;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    opacity: root.step == 2 ? 1 : 0;
+                    visible: self.opacity > 0.02;
+                    animate x { duration: 200ms; easing: Motion.ease; }
+                    animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+                    icon: Icon.gear;
+                    title: L.t("Spouštění a systém", "Startup and system");
+                    text: L.t("Aby byla appka po ruce, když přetáhneš soubory nebo klikneš pravým tlačítkem.", "So the app is at hand when you drop files or right-click them.");
+                    VerticalLayout {
+                        Row {
+                            title: L.t("Spouštět s počítačem", "Start with the computer");
+                            Toggle { on: s.autostart; toggled(v) => { root.setting("autostart", v ? "1" : "0"); } }
+                        }
+                        Row {
+                            title: L.t("Po startu jen do oznamovací oblasti", "Start in the notification area only");
+                            Toggle { on: s.start-hidden; enabled: s.autostart; toggled(v) => { root.setting("start_hidden", v ? "1" : "0"); } }
+                        }
+                        Row {
+                            title: L.t("Křížek schová do oznamovací oblasti", "Closing hides to the notification area");
+                            hint: L.t("Převody běží dál.", "Conversions keep running.");
+                            Toggle { on: s.tray; toggled(v) => { root.setting("tray", v ? "1" : "0"); } }
+                        }
+                        if s.integration: Row {
+                            title: L.t("Zástupce v nabídce Start", "Start menu shortcut");
+                            Toggle { on: s.shortcut; toggled(v) => { root.setting("shortcut", v ? "1" : "0"); } }
+                        }
+                        if s.integration: Row {
+                            title: L.t("„Otevřít v programu“", "\u{201C}Open with\u{201D}");
+                            Toggle { on: s.open-with; toggled(v) => { root.setting("open_with", v ? "1" : "0"); } }
+                        }
+                        if s.integration: Row {
+                            title: L.t("Kontextové menu „Převést v TomasekConvert“", "Context menu \u{201C}Convert in TomasekConvert\u{201D}");
+                            Toggle { on: s.context-menu; toggled(v) => { root.setting("context_menu", v ? "1" : "0"); } }
+                        }
+                        if s.integration: Muted {
+                            text: L.t("Zástupce i registrace míří na tenhle program – nejdřív ho dej tam, kde má zůstat.", "The shortcut and registrations point to this program - put it where it should stay first.");
+                            wrap: word-wrap;
+                            font-size: 12.5px;
+                        }
+                    }
+                }
+
+                p3 := Page {
+                    x: (3 - root.step) * root.travel; y: 0;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    opacity: root.step == 3 ? 1 : 0;
+                    visible: self.opacity > 0.02;
+                    animate x { duration: 200ms; easing: Motion.ease; }
+                    animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+                    icon: Icon.download;
+                    title: L.t("Aktualizace", "Updates");
+                    text: L.t("Na internet appka sahá jen kvůli aktualizacím: podívá se na číslo nejnovější verze na GitHubu. Nic jiného nikam neposílá.", "The app only goes online for updates: it looks up the latest version number on GitHub. Nothing else is sent anywhere.");
+                    VerticalLayout {
+                        Row {
+                            title: L.t("Kontrolovat aktualizace", "Check for updates");
+                            hint: L.t("Při startu a pak každých pár hodin.", "At startup and then every few hours.");
+                            Toggle { on: s.check-updates; toggled(v) => { root.setting("check_updates", v ? "1" : "0"); } }
+                        }
+                        Row {
+                            title: L.t("Instalovat automaticky", "Install automatically");
+                            hint: L.t("Jen když je appka v oznamovací oblasti a nic nepřevádí. Nastavení zůstane.", "Only while the app sits in the notification area and converts nothing. Settings are kept.");
+                            Toggle { on: s.auto-update; enabled: s.check-updates; toggled(v) => { root.setting("auto_update", v ? "1" : "0"); } }
+                        }
+                    }
+                }
+            }
+
+            if s.note != "": Muted { text: s.note; color: Theme.warn; wrap: word-wrap; }
+
+            HorizontalLayout {
+                spacing: 10px;
+                padding-top: 6px;
+                // Back fades in instead of popping, so the row never jumps.
+                Button {
+                    text: L.t("Zpět", "Back");
+                    enabled: root.step > 0;
+                    opacity: root.step > 0 ? 1 : 0;
+                    animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+                    clicked => { if root.step > 0 { root.step -= 1; } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    text: root.step < root.count - 1 ? L.t("Další", "Next") : L.t("Hotovo", "Finish");
+                    icon: root.step < root.count - 1 ? Icon.arrow-right : Icon.check;
+                    primary: true;
+                    clicked => { if root.step < root.count - 1 { root.step += 1; } else { root.leaving = true; } }
+                }
+            }
+        }
+    }
+}

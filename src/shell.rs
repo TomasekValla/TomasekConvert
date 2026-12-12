@@ -13,7 +13,8 @@ mod win {
     use super::*;
 
     pub fn reg(args: &[&str]) -> Result<(), String> {
-        let out = crate::util::command(Path::new("reg.exe")).args(args).output().map_err(|e| format!("reg.exe: {e}"))?;
+        let out =
+            crate::util::command(Path::new("reg.exe")).args(args).output().map_err(|e| format!("reg.exe: {e}"))?;
         if out.status.success() {
             Ok(())
         } else {
@@ -24,7 +25,14 @@ mod win {
         let _ = reg(&["delete", key, "/f"]);
     }
     pub fn lnk_path() -> Option<PathBuf> {
-        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Microsoft").join("Windows").join("Start Menu").join("Programs").join("TomasekConvert.lnk"))
+        std::env::var_os("APPDATA").map(|a| {
+            PathBuf::from(a)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("TomasekConvert.lnk")
+        })
     }
 }
 
@@ -172,7 +180,11 @@ pub fn set_autostart(enabled: bool, hidden: bool) -> Result<(), String> {
         let f = home.join("Library/LaunchAgents/com.tomasekconvert.app.plist");
         if enabled {
             std::fs::create_dir_all(f.parent().unwrap()).map_err(|e| e.to_string())?;
-            let args = if hidden { format!("<string>{}</string><string>--tray</string>", exe.display()) } else { format!("<string>{}</string>", exe.display()) };
+            let args = if hidden {
+                format!("<string>{}</string><string>--tray</string>", exe.display())
+            } else {
+                format!("<string>{}</string>", exe.display())
+            };
             let plist = format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.tomasekconvert.app</string><key>ProgramArguments</key><array>{args}</array><key>RunAtLoad</key><true/></dict></plist>\n"
             );
@@ -222,9 +234,18 @@ pub fn set_context_menu(enabled: bool) -> Result<(), String> {
         let exe = exe()?;
         let cmd = format!("\"{}\" \"%1\"", exe.display());
         let icon = format!("\"{}\",0", exe.display());
-        for base in [r"HKCU\Software\Classes\*\shell\TomasekConvert", r"HKCU\Software\Classes\Directory\shell\TomasekConvert"] {
+        for base in
+            [r"HKCU\Software\Classes\*\shell\TomasekConvert", r"HKCU\Software\Classes\Directory\shell\TomasekConvert"]
+        {
             if enabled {
-                win::reg(&["add", base, "/ve", "/d", crate::tr!("Převést v TomasekConvert", "Convert with TomasekConvert"), "/f"])?;
+                win::reg(&[
+                    "add",
+                    base,
+                    "/ve",
+                    "/d",
+                    crate::tr!("Převést v TomasekConvert", "Convert with TomasekConvert"),
+                    "/f",
+                ])?;
                 win::reg(&["add", base, "/v", "Icon", "/d", &icon, "/f"])?;
                 win::reg(&["add", &format!(r"{base}\command"), "/ve", "/d", &cmd, "/f"])?;
             } else {
@@ -242,7 +263,8 @@ pub fn set_context_menu(enabled: bool) -> Result<(), String> {
             if let Some(d) = nautilus.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
-            std::fs::write(&nautilus, format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", exe.display())).map_err(|e| e.to_string())?;
+            std::fs::write(&nautilus, format!("#!/bin/sh\nexec \"{}\" \"$@\"\n", exe.display()))
+                .map_err(|e| e.to_string())?;
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(&nautilus, std::fs::Permissions::from_mode(0o755));

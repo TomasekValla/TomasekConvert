@@ -34,7 +34,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let s = app.stats.clone();
     ui.add_space(6.0);
     title(ui, tr!("Statistiky", "Statistics"), 30.0);
-    ui.label(muted(trf!("Od {} · uloženo lokálně, nikam se neodesílá", "Since {} · stored locally, never sent anywhere", format_date(s.first_use))));
+    ui.label(muted(trf!(
+        "Od {} · uloženo lokálně, nikam se neodesílá",
+        "Since {} · stored locally, never sent anywhere",
+        format_date(s.first_use)
+    )));
     ui.add_space(8.0);
 
     let saved = s.bytes_in as i64 - s.bytes_out as i64;
@@ -44,7 +48,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         (ph::CHECK_CIRCLE, s.total_jobs.to_string(), tr!("převedeno celkem", "converted in total"), good()),
         (ph::TIMER, fmt_long(s.secs_total), tr!("strávený čas převody", "time spent converting"), accent()),
         (ph::HEART, fav, tr!("nejoblíbenější cíl", "favourite target"), Color32::from_rgb(255, 140, 160)),
-        (ph::DATABASE, format!("{}{}", if saved < 0 { "+" } else { "−" }, fmt_bytes(saved.unsigned_abs())), tr!("rozdíl velikosti (vstup → výstup)", "size difference (input → output)"), Color32::from_rgb(130, 160, 255)),
+        (
+            ph::DATABASE,
+            format!("{}{}", if saved < 0 { "+" } else { "−" }, fmt_bytes(saved.unsigned_abs())),
+            tr!("rozdíl velikosti (vstup → výstup)", "size difference (input → output)"),
+            Color32::from_rgb(130, 160, 255),
+        ),
     ];
     for chunk in tiles.chunks(cols) {
         ui.columns(cols, |c| {
@@ -60,9 +69,29 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             heading_small(ui, "CPU vs. GPU");
             let total = (s.cpu_jobs + s.gpu_jobs + s.mixed_jobs).max(1) as f32;
             bar(ui, "CPU", s.cpu_jobs as f32 / total, format!("{}× · {}", s.cpu_jobs, fmt_long(s.cpu_secs)), muted_c());
-            bar(ui, "GPU (AMF)", s.gpu_jobs as f32 / total, format!("{}× · {}", s.gpu_jobs, fmt_long(s.gpu_secs)), accent());
-            bar(ui, tr!("GPU dekód", "GPU decode"), s.mixed_jobs as f32 / total, format!("{}× · {}", s.mixed_jobs, fmt_long(s.mixed_secs)), Color32::from_rgb(190, 150, 255));
-            ui.label(muted(trf!("Nejdelší převod: {} · neúspěšných: {}", "Longest conversion: {} · failed: {}", fmt_long(s.longest_job_secs), s.failed_jobs)).size(12.5));
+            bar(
+                ui,
+                "GPU (AMF)",
+                s.gpu_jobs as f32 / total,
+                format!("{}× · {}", s.gpu_jobs, fmt_long(s.gpu_secs)),
+                accent(),
+            );
+            bar(
+                ui,
+                tr!("GPU dekód", "GPU decode"),
+                s.mixed_jobs as f32 / total,
+                format!("{}× · {}", s.mixed_jobs, fmt_long(s.mixed_secs)),
+                Color32::from_rgb(190, 150, 255),
+            );
+            ui.label(
+                muted(trf!(
+                    "Nejdelší převod: {} · neúspěšných: {}",
+                    "Longest conversion: {} · failed: {}",
+                    fmt_long(s.longest_job_secs),
+                    s.failed_jobs
+                ))
+                .size(12.5),
+            );
         });
         card(&mut c[1], |ui| {
             ui.set_width(ui.available_width());
@@ -77,7 +106,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
             let kinds = s.top_kinds();
             if !kinds.is_empty() {
-                ui.label(muted(kinds.iter().map(|(k, n)| format!("{k}: {n}×")).collect::<Vec<_>>().join("  ·  ")).size(12.5));
+                ui.label(
+                    muted(kinds.iter().map(|(k, n)| format!("{k}: {n}×")).collect::<Vec<_>>().join("  ·  ")).size(12.5),
+                );
             }
         });
     });
@@ -101,8 +132,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&h.name).font(bold(13.5)));
                 pill_tag(ui, &format!(".{} → .{}", h.from, h.to), muted_c());
-                pill_tag(ui, h.engine.label(), if h.engine == crate::stats::Engine::Cpu { muted_c() } else { accent() });
-                ui.label(muted(format!("{} · {} → {}", fmt_dur(h.secs), fmt_bytes(h.bytes_in), fmt_bytes(h.bytes_out))).size(12.5));
+                pill_tag(
+                    ui,
+                    h.engine.label(),
+                    if h.engine == crate::stats::Engine::Cpu { muted_c() } else { accent() },
+                );
+                ui.label(
+                    muted(format!("{} · {} → {}", fmt_dur(h.secs), fmt_bytes(h.bytes_in), fmt_bytes(h.bytes_out)))
+                        .size(12.5),
+                );
                 if !h.output.is_empty() && ui.small_button(ph::FOLDER_OPEN).clicked() {
                     reveal(std::path::Path::new(&h.output));
                 }

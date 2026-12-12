@@ -63,30 +63,46 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 theme_changed = true;
             }
         });
-        row_t(ui, tr!("Barva zvýraznění", "Accent colour"), tr!("Hlavní barva tlačítek, pruhů průběhu a pozadí. Vyber z palety nebo si zvol vlastní.", "Main colour of buttons, progress bars and the background. Pick from the palette or choose your own."), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            for (cs, en, rgb) in PALETTE {
-                if swatch(ui, rgb, app.settings.accent == rgb, tr!(cs, en)) {
-                    app.settings.accent = rgb;
+        row_t(
+            ui,
+            tr!("Barva zvýraznění", "Accent colour"),
+            tr!(
+                "Hlavní barva tlačítek, pruhů průběhu a pozadí. Vyber z palety nebo si zvol vlastní.",
+                "Main colour of buttons, progress bars and the background. Pick from the palette or choose your own."
+            ),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (cs, en, rgb) in PALETTE {
+                    if swatch(ui, rgb, app.settings.accent == rgb, tr!(cs, en)) {
+                        app.settings.accent = rgb;
+                        theme_changed = true;
+                    }
+                }
+                let mut c = app.settings.accent;
+                if ui.color_edit_button_srgb(&mut c).changed() {
+                    app.settings.accent = c;
                     theme_changed = true;
                 }
-            }
-            let mut c = app.settings.accent;
-            if ui.color_edit_button_srgb(&mut c).changed() {
-                app.settings.accent = c;
-                theme_changed = true;
-            }
-        });
-        row_t(ui, tr!("Výchozí režim voleb", "Default options mode"), tr!("Základní ukazuje jen to podstatné; Pokročilé všechny hodnoty.", "Basic shows just the essentials; Advanced shows every value."), |ui| {
-            if chip(ui, !app.settings.advanced, tr!("Základní", "Basic")).clicked() {
-                app.settings.advanced = false;
-                changed = true;
-            }
-            if chip(ui, app.settings.advanced, tr!("Pokročilé", "Advanced")).clicked() {
-                app.settings.advanced = true;
-                changed = true;
-            }
-        });
+            },
+        );
+        row_t(
+            ui,
+            tr!("Výchozí režim voleb", "Default options mode"),
+            tr!(
+                "Základní ukazuje jen to podstatné; Pokročilé všechny hodnoty.",
+                "Basic shows just the essentials; Advanced shows every value."
+            ),
+            |ui| {
+                if chip(ui, !app.settings.advanced, tr!("Základní", "Basic")).clicked() {
+                    app.settings.advanced = false;
+                    changed = true;
+                }
+                if chip(ui, app.settings.advanced, tr!("Pokročilé", "Advanced")).clicked() {
+                    app.settings.advanced = true;
+                    changed = true;
+                }
+            },
+        );
     });
 
     // ── Hardware ──
@@ -104,18 +120,26 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 changed = true;
             }
         });
-        row_t(ui, tr!("Dekódování videa", "Video decoding"), tr!("Dekódovat zdroj na GPU (H.264, HEVC, VP9, AV1; 8/10-bit 4:2:0).", "Decode the source on the GPU (H.264, HEVC, VP9, AV1; 8/10-bit 4:2:0)."), |ui| {
-            let label = match app.si.hw_decoder() {
-                Some(d) => format!("{} ({d})", tr!("Hardwarové", "Hardware")),
-                None => tr!("Hardwarové (nenalezeno)", "Hardware (not found)").to_string(),
-            };
-            if ui.checkbox(&mut app.settings.hw_decode, label).changed() {
-                for it in app.items.iter_mut() {
-                    it.opts.hw_decode = app.settings.hw_decode;
+        row_t(
+            ui,
+            tr!("Dekódování videa", "Video decoding"),
+            tr!(
+                "Dekódovat zdroj na GPU (H.264, HEVC, VP9, AV1; 8/10-bit 4:2:0).",
+                "Decode the source on the GPU (H.264, HEVC, VP9, AV1; 8/10-bit 4:2:0)."
+            ),
+            |ui| {
+                let label = match app.si.hw_decoder() {
+                    Some(d) => format!("{} ({d})", tr!("Hardwarové", "Hardware")),
+                    None => tr!("Hardwarové (nenalezeno)", "Hardware (not found)").to_string(),
+                };
+                if ui.checkbox(&mut app.settings.hw_decode, label).changed() {
+                    for it in app.items.iter_mut() {
+                        it.opts.hw_decode = app.settings.hw_decode;
+                    }
+                    changed = true;
                 }
-                changed = true;
-            }
-        });
+            },
+        );
         row_t(ui, "AVX-512", tr!("Zapne AVX-512 cesty enkodérů x265 (HEVC) a SVT-AV1, které je ve výchozím stavu nepoužívají. Typicky o několik až ~15 % rychlejší na CPU s plnou šířkou AVX-512 (AMD Zen 4/5, Intel Ice Lake a novější). Na některých starších Intelech (Skylake-X) může snížit takty a být pomalejší – tam to vypni.", "Turns on the AVX-512 code paths of the x265 (HEVC) and SVT-AV1 encoders, which they leave off by default. Typically a few to ~15 % faster on CPUs with full-width AVX-512 (AMD Zen 4/5, Intel Ice Lake and newer). On some older Intel CPUs (Skylake-X) it can lower clock speeds and be slower – switch it off there."), |ui| {
             if app.si.avx512 {
                 if ui.checkbox(&mut app.settings.avx512, tr!("Používat při enkódování na CPU", "Use for CPU encoding")).changed() {
@@ -130,7 +154,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
         ui.separator();
         ui.label(RichText::new(tr!("Co tenhle počítač umí", "What this computer supports")).font(bold(14.0)));
-        ui.label(format!("CPU: {} ({} {} / {} {})", app.si.cpu, app.si.cores, tr!("jader", "cores"), app.si.threads, tr!("vláken", "threads")));
+        ui.label(format!(
+            "CPU: {} ({} {} / {} {})",
+            app.si.cpu,
+            app.si.cores,
+            tr!("jader", "cores"),
+            app.si.threads,
+            tr!("vláken", "threads")
+        ));
         if app.si.gpus.is_empty() {
             ui.label(format!("GPU: {}", app.si.gpu_label()));
         } else {
@@ -138,9 +169,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.label(format!("GPU: {}", g.label()));
             }
         }
-        ui.label(muted(format!("AVX-512: {}", if app.si.avx512 { app.si.avx512_features.join(" · ") } else { tr!("nenalezeno", "not detected").to_string() })));
+        ui.label(muted(format!(
+            "AVX-512: {}",
+            if app.si.avx512 {
+                app.si.avx512_features.join(" · ")
+            } else {
+                tr!("nenalezeno", "not detected").to_string()
+            }
+        )));
         ui.add_space(4.0);
-        ui.label(muted(tr!("Hardwarové enkodéry (ověřené zkušebním převodem):", "Hardware encoders (verified with a test encode):")).size(13.0));
+        ui.label(
+            muted(tr!(
+                "Hardwarové enkodéry (ověřené zkušebním převodem):",
+                "Hardware encoders (verified with a test encode):"
+            ))
+            .size(13.0),
+        );
         for b in gpu::ALL {
             let encs = app.si.encoders_of(b);
             let fails = app.si.failures_of(b);
@@ -152,10 +196,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
             } else {
                 let names: Vec<String> = encs.iter().map(|e| e.split('_').next().unwrap_or(e).to_uppercase()).collect();
-                ui.label(RichText::new(format!("{}  {} – {}", ph::CHECK_CIRCLE, b.label(), names.join(", "))).color(good()));
+                ui.label(
+                    RichText::new(format!("{}  {} – {}", ph::CHECK_CIRCLE, b.label(), names.join(", "))).color(good()),
+                );
                 // některý kodek karta neumí (třeba AV1 na starší generaci)
                 for (codec, f) in fails {
-                    ui.label(muted(format!("      {}: {}", codec_label(codec), explain_fail(f, codec, b, &app.si))).size(12.0));
+                    ui.label(
+                        muted(format!("      {}: {}", codec_label(codec), explain_fail(f, codec, b, &app.si)))
+                            .size(12.0),
+                    );
                 }
             }
         }
@@ -165,7 +214,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.si.hw_decoder().unwrap_or(tr!("nenalezeno", "not found"))
         )));
         if app.si.hw_encoders.is_empty() {
-            ui.label(muted(tr!("Žádný GPU enkodér nenalezen – převody poběží na CPU. Zkontroluj ovladače grafické karty.", "No GPU encoder found – conversions will run on the CPU. Check your graphics drivers.")).size(12.5));
+            ui.label(
+                muted(tr!(
+                    "Žádný GPU enkodér nenalezen – převody poběží na CPU. Zkontroluj ovladače grafické karty.",
+                    "No GPU encoder found – conversions will run on the CPU. Check your graphics drivers."
+                ))
+                .size(12.5),
+            );
         }
     });
 
@@ -173,21 +228,26 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.set_width(ui.available_width());
         heading_small(ui, &format!("{}  {}", ph::FOLDER_OPEN, tr!("Výstup a výkon", "Output and performance")));
-        row_t(ui, tr!("Výstupní složka", "Output folder"), tr!("Kam se ukládají výsledky.", "Where results are saved."), |ui| {
-            if chip(ui, app.settings.same_dir, tr!("Stejná jako zdroj", "Same as source")).clicked() {
-                app.settings.same_dir = true;
-                changed = true;
-            }
-            if chip(ui, !app.settings.same_dir, tr!("Vlastní složka", "Custom folder")).clicked() {
-                app.settings.same_dir = false;
-                if app.settings.out_dir.is_empty() {
-                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
-                        app.settings.out_dir = d.to_string_lossy().to_string();
-                    }
+        row_t(
+            ui,
+            tr!("Výstupní složka", "Output folder"),
+            tr!("Kam se ukládají výsledky.", "Where results are saved."),
+            |ui| {
+                if chip(ui, app.settings.same_dir, tr!("Stejná jako zdroj", "Same as source")).clicked() {
+                    app.settings.same_dir = true;
+                    changed = true;
                 }
-                changed = true;
-            }
-        });
+                if chip(ui, !app.settings.same_dir, tr!("Vlastní složka", "Custom folder")).clicked() {
+                    app.settings.same_dir = false;
+                    if app.settings.out_dir.is_empty() {
+                        if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                            app.settings.out_dir = d.to_string_lossy().to_string();
+                        }
+                    }
+                    changed = true;
+                }
+            },
+        );
         if !app.settings.same_dir {
             row(ui, "", |ui| {
                 ui.label(muted(app.settings.out_dir.clone()));
@@ -199,7 +259,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
             });
         }
-        ui.label(muted(tr!("Existující soubory se nikdy nepřepisují – přidá se číslo (1), (2)…", "Existing files are never overwritten – a number (1), (2)… is added.")).size(12.5));
+        ui.label(
+            muted(tr!(
+                "Existující soubory se nikdy nepřepisují – přidá se číslo (1), (2)…",
+                "Existing files are never overwritten – a number (1), (2)… is added."
+            ))
+            .size(12.5),
+        );
         row_t(ui, tr!("Souběžné převody", "Parallel jobs"), tr!("Auto = appka sama spustí tolik převodů najednou, kolik unese procesor: spousta malých souborů (obrázky, zvuk, dokumenty) jede vedle sebe, těžké video na CPU si vezme polovinu vláken. Ruční číslo = přesně tolik souborů najednou.", "Auto = the app runs as many conversions at once as your processor can handle: lots of small files (images, audio, documents) run side by side, a heavy CPU video encode takes half of the threads. A number = exactly that many files at once."), |ui| {
             let resp = ui.add(
                 egui::Slider::new(&mut app.settings.parallel, 0..=16)
@@ -223,30 +289,59 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 Err(e) => format!("{}: {e}", tr!("Nepodařilo se", "Failed")),
             });
         };
-        row_t(ui, tr!("Spouštět se s počítačem", "Run at startup"), tr!("Spustí TomasekConvert automaticky po přihlášení do systému.", "Starts TomasekConvert automatically when you sign in."), |ui| {
-            if ui.checkbox(&mut app.settings.autostart, tr!("Automaticky spustit při startu PC", "Automatically run on PC startup")).changed() {
-                let r = crate::shell::set_autostart(app.settings.autostart, app.settings.start_hidden);
-                report(if app.settings.autostart { tr!("Automatické spuštění zapnuto", "Autostart enabled") } else { tr!("Automatické spuštění vypnuto", "Autostart disabled") }, r);
-                changed = true;
-            }
-        });
-        row_t(ui, tr!("Po startu", "On startup"), tr!("Otevřít okno, nebo se tiše spustit na pozadí (v oznamovací oblasti) a nerušit.", "Open the window, or start quietly in the background (system tray) without bothering you."), |ui| {
-            let mut hidden = app.settings.start_hidden;
-            if chip(ui, !hidden, tr!("Otevřít okno", "Open the window")).clicked() {
-                hidden = false;
-            }
-            if chip(ui, hidden, tr!("Jen na pozadí (tray)", "Background only (tray)")).clicked() {
-                hidden = true;
-            }
-            if hidden != app.settings.start_hidden {
-                app.settings.start_hidden = hidden;
-                if app.settings.autostart {
-                    let r = crate::shell::set_autostart(true, hidden);
-                    report(tr!("Uloženo", "Saved"), r);
+        row_t(
+            ui,
+            tr!("Spouštět se s počítačem", "Run at startup"),
+            tr!(
+                "Spustí TomasekConvert automaticky po přihlášení do systému.",
+                "Starts TomasekConvert automatically when you sign in."
+            ),
+            |ui| {
+                if ui
+                    .checkbox(
+                        &mut app.settings.autostart,
+                        tr!("Automaticky spustit při startu PC", "Automatically run on PC startup"),
+                    )
+                    .changed()
+                {
+                    let r = crate::shell::set_autostart(app.settings.autostart, app.settings.start_hidden);
+                    report(
+                        if app.settings.autostart {
+                            tr!("Automatické spuštění zapnuto", "Autostart enabled")
+                        } else {
+                            tr!("Automatické spuštění vypnuto", "Autostart disabled")
+                        },
+                        r,
+                    );
+                    changed = true;
                 }
-                changed = true;
-            }
-        });
+            },
+        );
+        row_t(
+            ui,
+            tr!("Po startu", "On startup"),
+            tr!(
+                "Otevřít okno, nebo se tiše spustit na pozadí (v oznamovací oblasti) a nerušit.",
+                "Open the window, or start quietly in the background (system tray) without bothering you."
+            ),
+            |ui| {
+                let mut hidden = app.settings.start_hidden;
+                if chip(ui, !hidden, tr!("Otevřít okno", "Open the window")).clicked() {
+                    hidden = false;
+                }
+                if chip(ui, hidden, tr!("Jen na pozadí (tray)", "Background only (tray)")).clicked() {
+                    hidden = true;
+                }
+                if hidden != app.settings.start_hidden {
+                    app.settings.start_hidden = hidden;
+                    if app.settings.autostart {
+                        let r = crate::shell::set_autostart(true, hidden);
+                        report(tr!("Uloženo", "Saved"), r);
+                    }
+                    changed = true;
+                }
+            },
+        );
         row_t(ui, tr!("Oznamovací oblast (tray)", "System tray"), tr!("Křížek okna schová aplikaci do oznamovací oblasti a převody běží dál. Ukončíš ji pravým tlačítkem na ikoně. Změna se projeví po restartu.", "The window's close button hides the app to the tray and conversions keep running. Quit it with a right-click on the icon. Takes effect after a restart."), |ui| {
             if ui.checkbox(&mut app.settings.tray, tr!("Křížek schová do tray", "Close button hides to tray")).changed() {
                 changed = true;
@@ -256,32 +351,83 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
         });
         let exists = crate::shell::shortcut_exists();
-        row_t(ui, tr!("Zástupce v nabídce Start", "Start menu shortcut"), tr!("Aby šla appka najít ve vyhledávání systému jako TomasekConvert s logem.", "So the app can be found in system search as TomasekConvert with its logo."), |ui| {
-            if ui.button(format!("{}  {}", ph::PUSH_PIN, if exists { tr!("Obnovit", "Refresh") } else { tr!("Přidat", "Add") })).clicked() {
-                app.make_shortcut();
-            }
-            if exists && ui.button(format!("{}  {}", ph::TRASH, tr!("Odebrat", "Remove"))).clicked() {
-                let r = crate::shell::remove_start_shortcut();
-                report(tr!("Zástupce odebrán", "Shortcut removed"), r);
-            }
-        });
-        row_t(ui, tr!("Nabídka „Otevřít v programu“", "“Open with” menu"), tr!("Přidá TomasekConvert do seznamu „Otevřít v programu“ u souborů.", "Adds TomasekConvert to the “Open with” list for files."), |ui| {
-            if ui.checkbox(&mut app.settings.open_with, tr!("Zaregistrovat", "Register")).changed() {
-                let r = crate::shell::set_open_with(app.settings.open_with);
-                report(if app.settings.open_with { tr!("Zaregistrováno", "Registered") } else { tr!("Odregistrováno", "Unregistered") }, r);
-                changed = true;
-            }
-        });
-        row_t(ui, tr!("Kontextové menu", "Context menu"), tr!("Přidá do pravého tlačítka na souborech a složkách položku „Převést v TomasekConvert“.", "Adds a “Convert with TomasekConvert” entry to the right-click menu of files and folders."), |ui| {
-            if ui.checkbox(&mut app.settings.context_menu, tr!("Přidat do pravého tlačítka", "Add to right-click menu")).changed() {
-                let r = crate::shell::set_context_menu(app.settings.context_menu);
-                report(if app.settings.context_menu { tr!("Přidáno do kontextového menu", "Added to the context menu") } else { tr!("Odebráno z kontextového menu", "Removed from the context menu") }, r);
-                changed = true;
-            }
-            if !cfg!(windows) {
-                ui.label(muted(tr!("(zatím jen Windows)", "(Windows only for now)")).size(12.0));
-            }
-        });
+        row_t(
+            ui,
+            tr!("Zástupce v nabídce Start", "Start menu shortcut"),
+            tr!(
+                "Aby šla appka najít ve vyhledávání systému jako TomasekConvert s logem.",
+                "So the app can be found in system search as TomasekConvert with its logo."
+            ),
+            |ui| {
+                if ui
+                    .button(format!(
+                        "{}  {}",
+                        ph::PUSH_PIN,
+                        if exists { tr!("Obnovit", "Refresh") } else { tr!("Přidat", "Add") }
+                    ))
+                    .clicked()
+                {
+                    app.make_shortcut();
+                }
+                if exists && ui.button(format!("{}  {}", ph::TRASH, tr!("Odebrat", "Remove"))).clicked() {
+                    let r = crate::shell::remove_start_shortcut();
+                    report(tr!("Zástupce odebrán", "Shortcut removed"), r);
+                }
+            },
+        );
+        row_t(
+            ui,
+            tr!("Nabídka „Otevřít v programu“", "“Open with” menu"),
+            tr!(
+                "Přidá TomasekConvert do seznamu „Otevřít v programu“ u souborů.",
+                "Adds TomasekConvert to the “Open with” list for files."
+            ),
+            |ui| {
+                if ui.checkbox(&mut app.settings.open_with, tr!("Zaregistrovat", "Register")).changed() {
+                    let r = crate::shell::set_open_with(app.settings.open_with);
+                    report(
+                        if app.settings.open_with {
+                            tr!("Zaregistrováno", "Registered")
+                        } else {
+                            tr!("Odregistrováno", "Unregistered")
+                        },
+                        r,
+                    );
+                    changed = true;
+                }
+            },
+        );
+        row_t(
+            ui,
+            tr!("Kontextové menu", "Context menu"),
+            tr!(
+                "Přidá do pravého tlačítka na souborech a složkách položku „Převést v TomasekConvert“.",
+                "Adds a “Convert with TomasekConvert” entry to the right-click menu of files and folders."
+            ),
+            |ui| {
+                if ui
+                    .checkbox(
+                        &mut app.settings.context_menu,
+                        tr!("Přidat do pravého tlačítka", "Add to right-click menu"),
+                    )
+                    .changed()
+                {
+                    let r = crate::shell::set_context_menu(app.settings.context_menu);
+                    report(
+                        if app.settings.context_menu {
+                            tr!("Přidáno do kontextového menu", "Added to the context menu")
+                        } else {
+                            tr!("Odebráno z kontextového menu", "Removed from the context menu")
+                        },
+                        r,
+                    );
+                    changed = true;
+                }
+                if !cfg!(windows) {
+                    ui.label(muted(tr!("(zatím jen Windows)", "(Windows only for now)")).size(12.0));
+                }
+            },
+        );
         ui.label(muted(tr!("Zástupce i registrace míří na tuhle exe – před zapnutím ji zkopíruj tam, kde má zůstat.", "The shortcut and registrations point to this executable – copy it where it should stay before enabling them.")).size(12.5));
         if let Some(t) = toast {
             app.toast(t);
@@ -300,7 +446,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         heading_small(ui, &format!("{}  {}", ph::DATABASE, tr!("Data aplikace", "App data")));
         ui.label(muted(format!("{}: {}", tr!("Složka", "Folder"), crate::util::app_dir().display())));
-        ui.label(muted(tr!("Obsahuje rozbalené nástroje, settings.json a stats.json. Můžeš ji kdykoliv smazat.", "Contains the unpacked tools, settings.json and stats.json. You can delete it at any time.")));
+        ui.label(muted(tr!(
+            "Obsahuje rozbalené nástroje, settings.json a stats.json. Můžeš ji kdykoliv smazat.",
+            "Contains the unpacked tools, settings.json and stats.json. You can delete it at any time."
+        )));
         if ui.button(format!("{}  {}", ph::FOLDER_OPEN, tr!("Otevřít složku", "Open folder"))).clicked() {
             crate::util::open_path(&crate::util::app_dir());
         }
@@ -348,18 +497,39 @@ fn update_rows(app: &mut App, ui: &mut Ui, changed: &mut bool) {
             });
         }
         UpdateState::UpToDate => {
-            ui.label(RichText::new(format!("{}  {} ({})", ph::CHECK_CIRCLE, tr!("Máš nejnovější verzi", "You are up to date"), env!("CARGO_PKG_VERSION"))).color(good()));
+            ui.label(
+                RichText::new(format!(
+                    "{}  {} ({})",
+                    ph::CHECK_CIRCLE,
+                    tr!("Máš nejnovější verzi", "You are up to date"),
+                    env!("CARGO_PKG_VERSION")
+                ))
+                .color(good()),
+            );
         }
         UpdateState::Available(u) => {
-            ui.label(RichText::new(format!("{}  {} {}", ph::ARROW_CIRCLE_UP, tr!("Je dostupná nová verze", "A new version is available:"), u.version)).color(accent_fg()).font(bold(14.5)));
+            ui.label(
+                RichText::new(format!(
+                    "{}  {} {}",
+                    ph::ARROW_CIRCLE_UP,
+                    tr!("Je dostupná nová verze", "A new version is available:"),
+                    u.version
+                ))
+                .color(accent_fg())
+                .font(bold(14.5)),
+            );
             if !u.notes.is_empty() {
                 ui.add(egui::Label::new(muted(u.notes.chars().take(600).collect::<String>()).size(12.5)).wrap());
             }
             ui.horizontal(|ui| {
-                if u.mode != crate::update::InstallMode::Manual {
-                    if primary_button(ui, &format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Stáhnout a nainstalovat", "Download and install"))).clicked() {
-                        app.start_update_download();
-                    }
+                if u.mode != crate::update::InstallMode::Manual
+                    && primary_button(
+                        ui,
+                        &format!("{}  {}", ph::DOWNLOAD_SIMPLE, tr!("Stáhnout a nainstalovat", "Download and install")),
+                    )
+                    .clicked()
+                {
+                    app.start_update_download();
                 }
                 if ghost_button(ui, &format!("{}  {}", ph::GLOBE, tr!("Stránka vydání", "Release page"))).clicked() {
                     crate::util::open_url(&u.url);
@@ -367,12 +537,30 @@ fn update_rows(app: &mut App, ui: &mut Ui, changed: &mut bool) {
             });
         }
         UpdateState::Downloading(u, f) => {
-            ui.label(muted(format!("{} {} – {:.0} %", tr!("Stahuji verzi", "Downloading version"), u.version, f * 100.0)));
+            ui.label(muted(format!(
+                "{} {} – {:.0} %",
+                tr!("Stahuji verzi", "Downloading version"),
+                u.version,
+                f * 100.0
+            )));
         }
         UpdateState::Ready(u, _) => {
-            ui.label(RichText::new(format!("{}  {} {}", ph::CHECK_CIRCLE, tr!("Připraveno k instalaci:", "Ready to install:"), u.version)).color(good()));
+            ui.label(
+                RichText::new(format!(
+                    "{}  {} {}",
+                    ph::CHECK_CIRCLE,
+                    tr!("Připraveno k instalaci:", "Ready to install:"),
+                    u.version
+                ))
+                .color(good()),
+            );
             ui.add_enabled_ui(!app.any_running(), |ui| {
-                if primary_button(ui, &format!("{}  {}", ph::ARROWS_CLOCKWISE, tr!("Restartovat a aktualizovat", "Restart and update"))).clicked() {
+                if primary_button(
+                    ui,
+                    &format!("{}  {}", ph::ARROWS_CLOCKWISE, tr!("Restartovat a aktualizovat", "Restart and update")),
+                )
+                .clicked()
+                {
                     app.apply_update();
                 }
             });
@@ -415,8 +603,17 @@ pub fn about(app: &mut App, ui: &mut Ui) {
             ui.label(format!("{n}  –  {v}"));
         }
         ui.label(format!("pdfium: {}", if app.tools.pdfium.is_some() { tr!("ano", "yes") } else { tr!("ne", "no") }));
-        ui.label(muted(tr!("Archivy zip / 7z / tar / gz / bz2 / xz / zst / rar jsou zakompilované přímo v aplikaci (Rust).", "Zip / 7z / tar / gz / bz2 / xz / zst / rar archives are built into the app (Rust).")));
-        ui.label(muted(tr!("Licence jednotlivých nástrojů najdeš v souboru THIRD_PARTY_NOTICES.md v repozitáři.", "The licences of the individual tools are listed in THIRD_PARTY_NOTICES.md in the repository.")).size(12.5));
+        ui.label(muted(tr!(
+            "Archivy zip / 7z / tar / gz / bz2 / xz / zst / rar jsou zakompilované přímo v aplikaci (Rust).",
+            "Zip / 7z / tar / gz / bz2 / xz / zst / rar archives are built into the app (Rust)."
+        )));
+        ui.label(
+            muted(tr!(
+                "Licence jednotlivých nástrojů najdeš v souboru THIRD_PARTY_NOTICES.md v repozitáři.",
+                "The licences of the individual tools are listed in THIRD_PARTY_NOTICES.md in the repository."
+            ))
+            .size(12.5),
+        );
     });
     card(ui, |ui| {
         ui.set_width(ui.available_width());

@@ -7,15 +7,12 @@ use image::{
     imageops::FilterType,
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, RgbaImage,
 };
-use std::{
-    collections::BTreeSet,
-    fs::File,
-    io::BufWriter,
-    path::Path,
-};
+use std::{collections::BTreeSet, fs::File, io::BufWriter, path::Path};
 
 /// Formáty, které umíme číst / zapsat bez ImageMagicku.
-pub const READ: &[&str] = &["png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "webp", "ico", "qoi", "tga", "pnm", "ppm", "pgm", "pbm"];
+pub const READ: &[&str] = &[
+    "png", "jpg", "jpeg", "jpe", "gif", "bmp", "tif", "tiff", "webp", "ico", "qoi", "tga", "pnm", "ppm", "pgm", "pbm",
+];
 pub const WRITE: &[&str] = &["png", "jpg", "gif", "bmp", "tiff", "webp", "ico", "qoi", "tga", "ppm"];
 
 pub fn read_set() -> BTreeSet<String> {
@@ -89,16 +86,22 @@ pub fn convert_file(o: &Opts, src: &Path, dst: &Path, ext: &str) -> Res<()> {
     match ext {
         "jpg" | "jpeg" => {
             let rgb = flatten(&img, parse_bg(&o.img_bg));
-            JpegEncoder::new_with_quality(&mut w, o.img_quality.clamp(1, 100) as u8).write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8).map_err(err)?;
+            JpegEncoder::new_with_quality(&mut w, o.img_quality.clamp(1, 100) as u8)
+                .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+                .map_err(err)?;
         }
         "png" => {
             let rgba = img.to_rgba8();
-            image::codecs::png::PngEncoder::new(&mut w).write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8).map_err(err)?;
+            image::codecs::png::PngEncoder::new(&mut w)
+                .write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8)
+                .map_err(err)?;
         }
         "webp" => {
             // knihovna umí jen bezeztrátový WebP (kvalita se neuplatní)
             let rgba = img.to_rgba8();
-            WebPEncoder::new_lossless(&mut w).write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8).map_err(err)?;
+            WebPEncoder::new_lossless(&mut w)
+                .write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8)
+                .map_err(err)?;
         }
         "gif" => {
             let rgba: RgbaImage = img.to_rgba8();
@@ -107,7 +110,9 @@ pub fn convert_file(o: &Opts, src: &Path, dst: &Path, ext: &str) -> Res<()> {
         }
         "bmp" => {
             let rgb = flatten(&img, parse_bg(&o.img_bg));
-            image::codecs::bmp::BmpEncoder::new(&mut w).write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8).map_err(err)?;
+            image::codecs::bmp::BmpEncoder::new(&mut w)
+                .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+                .map_err(err)?;
         }
         "tiff" | "tif" => {
             drop(w);
@@ -119,21 +124,34 @@ pub fn convert_file(o: &Opts, src: &Path, dst: &Path, ext: &str) -> Res<()> {
                 img = img.resize(256, 256, FilterType::Lanczos3);
             }
             let rgba = img.to_rgba8();
-            image::codecs::ico::IcoEncoder::new(&mut w).write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8).map_err(err)?;
+            image::codecs::ico::IcoEncoder::new(&mut w)
+                .write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8)
+                .map_err(err)?;
         }
         "qoi" => {
             let rgba = img.to_rgba8();
-            image::codecs::qoi::QoiEncoder::new(&mut w).write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8).map_err(err)?;
+            image::codecs::qoi::QoiEncoder::new(&mut w)
+                .write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8)
+                .map_err(err)?;
         }
         "tga" => {
             let rgba = img.to_rgba8();
-            image::codecs::tga::TgaEncoder::new(&mut w).write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8).map_err(err)?;
+            image::codecs::tga::TgaEncoder::new(&mut w)
+                .write_image(rgba.as_raw(), rgba.width(), rgba.height(), ExtendedColorType::Rgba8)
+                .map_err(err)?;
         }
         "ppm" | "pnm" | "pgm" | "pbm" => {
             let rgb = flatten(&img, parse_bg(&o.img_bg));
-            image::codecs::pnm::PnmEncoder::new(&mut w).write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8).map_err(err)?;
+            image::codecs::pnm::PnmEncoder::new(&mut w)
+                .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+                .map_err(err)?;
         }
-        other => return Err(trf!("Formát .{other} vestavěný převodník neumí – nainstaluj ImageMagick.", "The built-in converter cannot write .{other} – install ImageMagick.")),
+        other => {
+            return Err(trf!(
+                "Formát .{other} vestavěný převodník neumí – nainstaluj ImageMagick.",
+                "The built-in converter cannot write .{other} – install ImageMagick."
+            ))
+        }
     }
     use std::io::Write;
     w.flush().map_err(|e| e.to_string())?;

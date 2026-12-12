@@ -1,6 +1,7 @@
 # Brief for AI coding agents (Antigravity, Claude Code, Codex, …)
 
-You are continuing **TomasekConvert**, a Rust/egui desktop file converter (repository:
+You are continuing **TomasekConvert**, a Rust desktop file converter (3.0 UI in Slint, `src/ui3.rs` + `ui/`; the 2.x
+egui UI starts with `--classic`) (repository:
 `https://github.com/TomasekValla/TomasekConvert`). Read `docs/ARCHITECTURE.md` first, `docs/BUILDING.md` for commands.
 The product motto: *Beautifully crafted, insanely fast and local conversion. Don't touch the internet when you don't need
 it.* — the app must stay private (no network at run time except the opt-in update check / the update download the user
@@ -57,7 +58,7 @@ copyright text to the UI. It is a recommendation, not legal advice.
 5. macOS in-place self-update (mount the dmg, replace the .app) – currently the release page opens.
 6. Installer polish: code signing (Windows Authenticode, macOS notarisation), winget / Scoop / Homebrew / AUR manifests.
 7. OCR for scanned PDFs (PDF → text/docx currently needs a text layer; the app says so), e.g. Tesseract as a bundled tool.
-8. Test GPU encoders on real hardware (RX 9070 XT, NVIDIA Quadro P2000 Mobile, Intel iGPU, Apple M-series) and tune QP
+8. Test GPU encoders on real hardware (AMD, NVIDIA desktop and mobile, Intel iGPU, Apple M-series) and tune QP
    defaults per backend (`gpu::Backend::qp_range`).
 9. More languages: replace the `tr!` macro with a lookup and add files.
 10. Quality-of-life: per-format presets, recursive folder conversion, watch folders.

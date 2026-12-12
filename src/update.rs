@@ -56,7 +56,14 @@ pub enum UpdateState {
 }
 
 fn parse_ver(s: &str) -> Vec<u64> {
-    s.trim().trim_start_matches(['v', 'V']).split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect()
+    s.trim()
+        .trim_start_matches(['v', 'V'])
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("")
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect()
 }
 
 /// Je `latest` novější než `current`? (porovnání čísel verze 1.2.3)
@@ -127,12 +134,15 @@ fn dir_writable(dir: &Path) -> bool {
 /// aktualizovat i ze starších vydání.
 pub fn asset_names(mode: &InstallMode, os: &str, arch: &str) -> Vec<String> {
     match (mode, os) {
-        (InstallMode::WindowsInstaller, "windows") => vec![
-            format!("TomasekConvert-setup-windows-{arch}.exe"),
-            format!("TomasekConvert-Setup-{arch}.exe"),
-        ],
-        (InstallMode::ReplaceFile, "windows") => vec![format!("TomasekConvert-portable-windows-{arch}.exe"), format!("TomasekConvert-windows-{arch}.exe")],
-        (InstallMode::ReplaceFile, "linux") => vec![format!("TomasekConvert-portable-linux-{arch}.tar.gz"), format!("TomasekConvert-linux-{arch}.tar.gz")],
+        (InstallMode::WindowsInstaller, "windows") => {
+            vec![format!("TomasekConvert-setup-windows-{arch}.exe"), format!("TomasekConvert-Setup-{arch}.exe")]
+        }
+        (InstallMode::ReplaceFile, "windows") => {
+            vec![format!("TomasekConvert-portable-windows-{arch}.exe"), format!("TomasekConvert-windows-{arch}.exe")]
+        }
+        (InstallMode::ReplaceFile, "linux") => {
+            vec![format!("TomasekConvert-portable-linux-{arch}.tar.gz"), format!("TomasekConvert-linux-{arch}.tar.gz")]
+        }
         _ => Vec::new(),
     }
 }
@@ -146,19 +156,30 @@ pub fn pick_asset(assets: &[(String, String, u64)], mode: &InstallMode, os: &str
     })
 }
 
-fn agent(timeout: u64) -> ureq::Agent {
+pub(crate) fn agent(timeout: u64) -> ureq::Agent {
     let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     ureq::Agent::config_builder().tls_config(tls).timeout_global(Some(Duration::from_secs(timeout))).build().into()
 }
 
 pub fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let mut resp = agent(15).get(&url).header("User-Agent", "TomasekConvert-update-check").header("Accept", "application/vnd.github+json").call().map_err(|e| e.to_string())?;
+    let mut resp = agent(15)
+        .get(&url)
+        .header("User-Agent", "TomasekConvert-update-check")
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| e.to_string())?;
     let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
     parse_release(&text, current, &install_mode(), os_name(), arch_name())
 }
 
-pub fn parse_release(json: &str, current: &str, mode: &InstallMode, os: &str, arch: &str) -> Result<Option<UpdateInfo>, String> {
+pub fn parse_release(
+    json: &str,
+    current: &str,
+    mode: &InstallMode,
+    os: &str,
+    arch: &str,
+) -> Result<Option<UpdateInfo>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     if tag.is_empty() {
@@ -172,7 +193,13 @@ pub fn parse_release(json: &str, current: &str, mode: &InstallMode, os: &str, ar
         .and_then(|a| a.as_array())
         .map(|a| {
             a.iter()
-                .filter_map(|x| Some((x.get("name")?.as_str()?.to_string(), x.get("browser_download_url")?.as_str()?.to_string(), x.get("size").and_then(|s| s.as_u64()).unwrap_or(0))))
+                .filter_map(|x| {
+                    Some((
+                        x.get("name")?.as_str()?.to_string(),
+                        x.get("browser_download_url")?.as_str()?.to_string(),
+                        x.get("size").and_then(|s| s.as_u64()).unwrap_or(0),
+                    ))
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -205,15 +232,30 @@ fn parse_sha(text: &str) -> Option<String> {
 
 /// Stáhne soubor aktualizace, hlásí průběh (0..1) a ověří SHA-256. Vrací cestu ke staženému souboru.
 pub fn download(info: &UpdateInfo, progress: &dyn Fn(f32)) -> Result<PathBuf, String> {
-    let a = info.asset.as_ref().ok_or_else(|| crate::tr!("K téhle verzi není soubor pro tvůj systém.", "This release has no file for your system.").to_string())?;
+    let a = info.asset.as_ref().ok_or_else(|| {
+        crate::tr!("K téhle verzi není soubor pro tvůj systém.", "This release has no file for your system.")
+            .to_string()
+    })?;
     if !trusted_url(&a.url) {
-        return Err(crate::tr!("Odkaz ke stažení nepochází z oficiálního repozitáře.", "The download link is not from the official repository.").to_string());
+        return Err(crate::tr!(
+            "Odkaz ke stažení nepochází z oficiálního repozitáře.",
+            "The download link is not from the official repository."
+        )
+        .to_string());
     }
-    let sha_url = a.sha_url.as_ref().filter(|u| trusted_url(u)).ok_or_else(|| crate::tr!("Chybí kontrolní součet (.sha256) – aktualizaci nestahuji.", "The checksum (.sha256) is missing – not downloading the update.").to_string())?;
+    let sha_url = a.sha_url.as_ref().filter(|u| trusted_url(u)).ok_or_else(|| {
+        crate::tr!(
+            "Chybí kontrolní součet (.sha256) – aktualizaci nestahuji.",
+            "The checksum (.sha256) is missing – not downloading the update."
+        )
+        .to_string()
+    })?;
     let ag = agent(900);
     let expected = {
         let mut r = ag.get(sha_url).header("User-Agent", "TomasekConvert-updater").call().map_err(|e| e.to_string())?;
-        parse_sha(&r.body_mut().read_to_string().map_err(|e| e.to_string())?).ok_or_else(|| crate::tr!("Soubor s kontrolním součtem je neplatný.", "The checksum file is invalid.").to_string())?
+        parse_sha(&r.body_mut().read_to_string().map_err(|e| e.to_string())?).ok_or_else(|| {
+            crate::tr!("Soubor s kontrolním součtem je neplatný.", "The checksum file is invalid.").to_string()
+        })?
     };
     let dir = update_dir();
     let dest = dir.join(&a.name);
@@ -242,7 +284,11 @@ pub fn download(info: &UpdateInfo, progress: &dyn Fn(f32)) -> Result<PathBuf, St
     let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if actual != expected {
         let _ = std::fs::remove_file(&part);
-        return Err(crate::tr!("Kontrolní součet se neshoduje – stažený soubor je poškozený, nespouštím ho.", "Checksum mismatch – the downloaded file is corrupt, not running it.").to_string());
+        return Err(crate::tr!(
+            "Kontrolní součet se neshoduje – stažený soubor je poškozený, nespouštím ho.",
+            "Checksum mismatch – the downloaded file is corrupt, not running it."
+        )
+        .to_string());
     }
     let _ = std::fs::remove_file(&dest);
     std::fs::rename(&part, &dest).map_err(|e| e.to_string())?;
@@ -311,7 +357,8 @@ fn extract_binary(tgz: &Path, exe: &Path) -> Result<PathBuf, String> {
             return Ok(target);
         }
     }
-    Err(crate::tr!("V archivu aktualizace chybí program.", "The update archive does not contain the program.").to_string())
+    Err(crate::tr!("V archivu aktualizace chybí program.", "The update archive does not contain the program.")
+        .to_string())
 }
 
 /// Vymění běžící program za nový. Windows dovolí běžící exe přejmenovat, ale ne přepsat; Linux dovolí obojí.
@@ -319,7 +366,11 @@ fn replace_exe(exe: &Path, new_bin: &Path) -> Result<(), String> {
     let old = exe.with_extension("old");
     let _ = std::fs::remove_file(&old);
     std::fs::rename(exe, &old).map_err(|e| e.to_string())?;
-    let res = if new_bin.parent() == exe.parent() { std::fs::rename(new_bin, exe) } else { std::fs::copy(new_bin, exe).map(|_| ()) };
+    let res = if new_bin.parent() == exe.parent() {
+        std::fs::rename(new_bin, exe)
+    } else {
+        std::fs::copy(new_bin, exe).map(|_| ())
+    };
     if let Err(e) = res {
         let _ = std::fs::rename(&old, exe); // vrátit starý program
         return Err(e.to_string());

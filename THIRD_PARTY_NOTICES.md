@@ -17,6 +17,7 @@ projects for the authoritative text. Regenerate the Rust crate list with `cargo 
 
 ## Rust crates (non-exhaustive; mostly MIT or MIT/Apache-2.0)
 
+Slint (used under GPL-3.0-only, one of its licence options; the app is GPL-3.0-or-later) ·
 eframe / egui (MIT/Apache-2.0) · egui-phosphor and the Phosphor icon set (MIT) · rfd · sysinfo · serde / serde_json ·
 zip · sevenz-rust2 (Apache-2.0) · tar · flate2 · bzip2 · liblzma · zstd · unrar (wraps UnRAR – see
 docs/LICENSE_AND_DISTRIBUTION.md) · walkdir · pdfium-render · image · ureq · tray-icon · windows · winresource.
@@ -24,5 +25,5 @@ docs/LICENSE_AND_DISTRIBUTION.md) · walkdir · pdfium-render · image · ureq �
 ## Fonts and icons
 
 egui default fonts (Ubuntu Light: Ubuntu Font Licence; Hack: MIT; Noto Emoji / emoji-icon-font: OFL / MIT),
-Typst embedded fonts (Libertinus Serif etc.: OFL). Segoe UI is only *used* from the Windows installation, never bundled.
+Phosphor icon font in `ui/fonts` (MIT, licence file next to it), Typst embedded fonts (Libertinus Serif etc.: OFL). Segoe UI is only *used* from the Windows installation, never bundled.
 The TomasekConvert icon (purple “T”) is original artwork.

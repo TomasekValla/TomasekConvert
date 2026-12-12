@@ -1,0 +1,73 @@
+// The track table of the inspector: every picture, sound and subtitle track of the file with Keep, Default,
+// language and title. Changes go straight to Rust (callbacks), which keeps the list per file.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Chip, Label, Muted, IconText, Field } from "components.slint";
+import { Toggle } from "settings.slint";
+
+export struct TrackRow {
+    index: int,          // ffprobe stream index
+    kind: int,           // 0 picture, 1 sound, 2 subtitles
+    headline: string,    // "AAC · stereo · 48 kHz"
+    lang: string,
+    title: string,
+    keep: bool,
+    default: bool,
+    note: string,        // why it cannot go into the target, if so
+}
+
+export component TracksPanel inherits VerticalLayout {
+    in property <[TrackRow]> rows;
+    callback keep(int, bool);        // row, keep
+    callback make-default(int);
+    callback lang(int, string);
+    callback title(int, string);
+    callback quick(string);          // "all", "first-audio", "no-subs"
+    spacing: 10px;
+    alignment: start;
+
+    Muted {
+        text: L.t("Co zůstane v novém souboru. Stopy se jen přesunou (bez převodu), jazyk a název se zapíšou.", "What stays in the new file. Tracks are only moved (no re-encode), language and title are written.");
+        wrap: word-wrap;
+        font-size: 12.5px;
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        Chip { text: L.t("Vše", "All"); clicked => { root.quick("all"); } }
+        Chip { text: L.t("Jen první zvuk", "First sound only"); clicked => { root.quick("first-audio"); } }
+        Chip { text: L.t("Bez titulků", "No subtitles"); clicked => { root.quick("no-subs"); } }
+    }
+    for t[i] in root.rows: Rectangle {
+        height: lay.preferred-height;
+        border-radius: Theme.radius-m;
+        background: t.keep ? Theme.field : transparent;
+        border-width: 1px;
+        border-color: t.default && t.keep ? Theme.accent.transparentize(40%) : Theme.card-border;
+        opacity: t.keep ? 1 : 0.6;
+        animate background, opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        lay := VerticalLayout {
+            padding: 10px;
+            padding-left: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 10px;
+                IconText { text: t.kind == 0 ? Icon.film : t.kind == 1 ? Icon.wave : Icon.subs; font-size: 18px; color: Theme.accent-fg; width: 22px; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: (t.kind == 0 ? L.t("Obraz", "Picture") : t.kind == 1 ? L.t("Zvuk", "Sound") : L.t("Titulky", "Subtitles")) + " #" + t.index; font-weight: 800; font-size: 13.5px; }
+                    Muted { text: t.note != "" ? t.note : t.headline; font-size: 12px; overflow: elide; color: t.note != "" ? Theme.warn : Theme.muted; }
+                }
+                Toggle { on: t.keep; toggled(v) => { root.keep(i, v); } }
+            }
+            if t.kind != 0 && t.keep: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Chip { text: L.t("Výchozí", "Default"); selected: t.default; clicked => { root.make-default(i); } }
+                Field { text: t.lang; placeholder: L.t("jazyk (ces)", "language (eng)"); w: 120px; edited(v) => { root.lang(i, v); } }
+                Field { text: t.title; placeholder: L.t("název", "title"); w: 150px; edited(v) => { root.title(i, v); } }
+            }
+        }
+    }
+}

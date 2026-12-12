@@ -31,20 +31,23 @@ pub struct Opts {
     /// Použít AVX-512 při enkódování na CPU (jen když ho procesor umí).
     pub avx512: bool,
     pub backend: String, // "auto" nebo id z gpu::Backend
-    pub vcodec: String, // "auto" nebo id z VCODECS
+    pub vcodec: String,  // "auto" nebo id z VCODECS
     pub rc: Rc,
     pub preset: Preset,
     pub qp: u32, // 0 = výchozí pro kodek
-    pub crf: u32,    // 0 = výchozí pro kodek
-    pub vkbps: u32,  // cílový bitrate pro VBR/CBR
-    pub maxrate: u32, // 0 = automaticky
-    pub bufsize: u32, // 0 = automaticky
+    /// Quality steps of the 3.0 custom panel (+ better, - smaller): moves the encoder's default QP / CRF by about
+    /// 1/14 of its range per step, so it means the same on every codec and GPU (AV1 on AMF has 40-255).
+    pub q_step: i32,
+    pub crf: u32,        // 0 = výchozí pro kodek
+    pub vkbps: u32,      // cílový bitrate pro VBR/CBR
+    pub maxrate: u32,    // 0 = automaticky
+    pub bufsize: u32,    // 0 = automaticky
     pub pix_fmt: String, // "" = podle zdroje
-    pub width: u32,  // 0 = automaticky / původní
-    pub height: u32, // 0 = automaticky / původní
+    pub width: u32,      // 0 = automaticky / původní
+    pub height: u32,     // 0 = automaticky / původní
     pub keep_aspect: bool,
     pub scale_algo: String,
-    pub fps: f32,    // 0 = původní
+    pub fps: f32, // 0 = původní
     // CPU rychlost (u AMF se používá Quality/Balanced/Speed)
     pub x_preset: String,
     pub x_tune: String,
@@ -56,6 +59,18 @@ pub struct Opts {
     pub vlevel: String,
     pub extra_args: String,
     pub copy_video: bool,
+    /// Fit-to-size: the whole output must fit in this many MB (0 = off). See `fitsize.rs`.
+    pub target_mb: f32,
+    /// Codec for fit-to-size: "hevc" (default), "h264" (plays everywhere) or "av1".
+    pub fit_codec: String,
+    /// Fit-to-size may test and use a lower resolution / frame rate when that looks better. Off by default: the owner
+    /// wants the source resolution kept and only the bitrate lowered.
+    pub fit_downscale: bool,
+    /// Fit-to-size may lower the frame rate to 30 at most.
+    pub fit_fps: bool,
+    /// Fit-to-size sound: 0 as the budget gives, 1 mono, 2 none, 3 the original (copied), 4 stereo at `fit_akbps`.
+    pub fit_audio: u32,
+    pub fit_akbps: u32,
     pub keep_subs: bool,
     pub burn_sub: String,
     // ── audio ──
@@ -90,6 +105,8 @@ pub struct Opts {
     // ── archivy ──
     pub arc_level: u32,
     pub password: String,
+    // ── edit steps (3.0 recipe) ──
+    pub edit: crate::edits::Edits,
 }
 
 impl Default for Opts {
@@ -103,6 +120,7 @@ impl Default for Opts {
             rc: Rc::Cqp,
             preset: Preset::Quality,
             qp: 0,
+            q_step: 0,
             crf: 0,
             vkbps: 8000,
             maxrate: 0,
@@ -123,6 +141,12 @@ impl Default for Opts {
             vlevel: String::new(),
             extra_args: String::new(),
             copy_video: false,
+            target_mb: 0.0,
+            fit_codec: "hevc".into(),
+            fit_downscale: false,
+            fit_fps: false,
+            fit_audio: 0,
+            fit_akbps: 0,
             keep_subs: true,
             burn_sub: String::new(),
             acodec: "auto".into(),
@@ -152,6 +176,7 @@ impl Default for Opts {
             toc: false,
             arc_level: 6,
             password: String::new(),
+            edit: crate::edits::Edits::default(),
         }
     }
 }
@@ -167,14 +192,50 @@ pub struct VCodec {
 
 pub const VCODECS: &[VCodec] = &[
     VCodec { id: "h264", label: "H.264 / AVC", cpu: "libx264", crf: Some((0, 51, 20)), containers: &[] },
-    VCodec { id: "hevc", label: "H.265 / HEVC", cpu: "libx265", crf: Some((0, 51, 23)), containers: &["mp4", "mkv", "mov", "m4v", "ts", "m2ts", "mts", "3gp"] },
-    VCodec { id: "av1", label: "AV1", cpu: "libsvtav1", crf: Some((10, 63, 30)), containers: &["mp4", "mkv", "webm", "mov", "m4v", "ivf"] },
-    VCodec { id: "vp9", label: "VP9", cpu: "libvpx-vp9", crf: Some((0, 63, 31)), containers: &["webm", "mkv", "mp4", "ivf"] },
+    VCodec {
+        id: "hevc",
+        label: "H.265 / HEVC",
+        cpu: "libx265",
+        crf: Some((0, 51, 23)),
+        containers: &["mp4", "mkv", "mov", "m4v", "ts", "m2ts", "mts", "3gp"],
+    },
+    VCodec {
+        id: "av1",
+        label: "AV1",
+        cpu: "libsvtav1",
+        crf: Some((10, 63, 30)),
+        containers: &["mp4", "mkv", "webm", "mov", "m4v", "ivf"],
+    },
+    VCodec {
+        id: "vp9",
+        label: "VP9",
+        cpu: "libvpx-vp9",
+        crf: Some((0, 63, 31)),
+        containers: &["webm", "mkv", "mp4", "ivf"],
+    },
     VCodec { id: "vp8", label: "VP8", cpu: "libvpx", crf: Some((4, 63, 10)), containers: &["webm", "mkv", "ivf"] },
-    VCodec { id: "vvc", label: "H.266 / VVC", cpu: "libvvenc", crf: Some((0, 63, 28)), containers: &["mp4", "mkv", "mov"] },
-    VCodec { id: "mpeg4", label: "MPEG-4 Part 2", cpu: "mpeg4", crf: None, containers: &["mp4", "mkv", "avi", "mov", "m4v", "3gp", "3g2", "asf", "nut"] },
+    VCodec {
+        id: "vvc",
+        label: "H.266 / VVC",
+        cpu: "libvvenc",
+        crf: Some((0, 63, 28)),
+        containers: &["mp4", "mkv", "mov"],
+    },
+    VCodec {
+        id: "mpeg4",
+        label: "MPEG-4 Part 2",
+        cpu: "mpeg4",
+        crf: None,
+        containers: &["mp4", "mkv", "avi", "mov", "m4v", "3gp", "3g2", "asf", "nut"],
+    },
     VCodec { id: "xvid", label: "Xvid", cpu: "libxvid", crf: None, containers: &["avi", "mp4", "mkv", "mov"] },
-    VCodec { id: "mpeg2", label: "MPEG-2", cpu: "mpeg2video", crf: None, containers: &["mpg", "mpeg", "vob", "ts", "m2ts", "mts", "mkv", "mp4", "mov", "mxf"] },
+    VCodec {
+        id: "mpeg2",
+        label: "MPEG-2",
+        cpu: "mpeg2video",
+        crf: None,
+        containers: &["mpg", "mpeg", "vob", "ts", "m2ts", "mts", "mkv", "mp4", "mov", "mxf"],
+    },
     VCodec { id: "mpeg1", label: "MPEG-1", cpu: "mpeg1video", crf: None, containers: &["mpg", "mpeg", "mkv"] },
     VCodec { id: "theora", label: "Theora", cpu: "libtheora", crf: None, containers: &["ogv", "mkv"] },
     VCodec { id: "wmv2", label: "WMV 8 (wmv2)", cpu: "wmv2", crf: None, containers: &["wmv", "asf", "avi", "mkv"] },
@@ -185,8 +246,20 @@ pub const VCODECS: &[VCodec] = &[
     VCodec { id: "prores", label: "Apple ProRes", cpu: "prores_ks", crf: None, containers: &["mov", "mkv", "mxf"] },
     VCodec { id: "dnxhd", label: "DNxHD / DNxHR", cpu: "dnxhd", crf: None, containers: &["mov", "mxf", "mkv"] },
     VCodec { id: "ffv1", label: "FFV1 (lossless)", cpu: "ffv1", crf: None, containers: &["mkv", "avi", "mov", "nut"] },
-    VCodec { id: "utvideo", label: "Ut Video (lossless)", cpu: "utvideo", crf: None, containers: &["avi", "mkv", "mov", "nut"] },
-    VCodec { id: "huffyuv", label: "HuffYUV (lossless)", cpu: "huffyuv", crf: None, containers: &["avi", "mkv", "nut"] },
+    VCodec {
+        id: "utvideo",
+        label: "Ut Video (lossless)",
+        cpu: "utvideo",
+        crf: None,
+        containers: &["avi", "mkv", "mov", "nut"],
+    },
+    VCodec {
+        id: "huffyuv",
+        label: "HuffYUV (lossless)",
+        cpu: "huffyuv",
+        crf: None,
+        containers: &["avi", "mkv", "nut"],
+    },
 ];
 
 pub fn vcodec(id: &str) -> Option<&'static VCodec> {
@@ -281,7 +354,9 @@ pub fn audio_choices(ext: &str) -> Vec<&'static str> {
         "wv" => vec!["wavpack"],
         "tta" => vec!["tta"],
         "spx" => vec!["speex"],
-        "mka" => vec!["flac", "opus", "aac", "mp3", "vorbis", "ac3", "eac3", "alac", "pcm16", "pcm24", "wavpack", "tta"],
+        "mka" => {
+            vec!["flac", "opus", "aac", "mp3", "vorbis", "ac3", "eac3", "alac", "pcm16", "pcm24", "wavpack", "tta"]
+        }
         _ => vec!["aac"],
     }
 }

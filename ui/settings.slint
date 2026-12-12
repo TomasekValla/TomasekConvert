@@ -1,0 +1,300 @@
+// Settings page: one scrollable column of cards, every change is applied and saved at once (Rust: on_setting).
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Chip, Label, Muted, IconText } from "components.slint";
+
+export struct SettingsView {
+    lang: string,          // "cs" / "en"
+    dark: bool,
+    accent-index: int,     // index into the palette, -1 = custom
+    gpu: bool,             // default encoder: GPU (Auto) / CPU
+    hw-decode: bool,
+    hw-decoder: string,    // "D3D11VA" or "" when none
+    avx512: bool,
+    avx512-supported: bool,
+    parallel: int,         // 0 = Auto
+    same-dir: bool,
+    out-dir: string,
+    autostart: bool,
+    start-hidden: bool,
+    tray: bool,
+    shortcut: bool,
+    open-with: bool,
+    context-menu: bool,
+    integration: bool,     // the OS integration rows exist on this platform
+    check-updates: bool,
+    auto-update: bool,
+    update-status: string,
+    update-ready: bool,    // a downloaded update waits for a restart
+    addon-installed: bool,
+    addon-status: string,
+    addon-busy: bool,
+    stats: string,
+    version: string,
+    system: string,
+    note: string,          // last result / error of an action (shortcut, registry ...)
+    strip-meta: bool,      // remove metadata (GPS, camera, tags) from every result
+    gpu-name: string,      // the GPU and its encoder ("<GPU name> (AMF)"), or "" without a usable GPU encoder
+}
+
+// On/off switch.
+export component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 46px;
+    height: 26px;
+    border-radius: 13px;
+    background: on ? Theme.accent : Theme.card-hi;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.card-border;
+    opacity: enabled ? 1 : 0.5;
+    animate background, border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    // The knob springs to the other side and stretches while it is held down, like a rubber thumb.
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: tt.pressed ? 24px : 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: root.on ? Theme.on-accent : Theme.muted;
+        drop-shadow-color: #00000040;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        animate x, width { duration: Motion.t-press; easing: Motion.bouncy; }
+        animate background { duration: Motion.t-fade; easing: Motion.ease; }
+    }
+    tt := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.on = !root.on;
+            root.toggled(root.on);
+        }
+    }
+}
+
+// Title + hint on the left, the control (children) on the right.
+export component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 16px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Label { text: root.title; font-weight: 700; }
+        if root.hint != "": Muted { text: root.hint; font-size: 12.5px; wrap: word-wrap; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: end;
+        @children
+    }
+}
+
+component Section inherits Card {
+    in property <string> icon;
+    in property <string> title;
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 22px;
+        padding-top: 18px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 10px;
+            padding-bottom: 6px;
+            IconText { text: root.icon; font-size: 20px; color: Theme.accent-fg; width: 22px; }
+            Label { text: root.title; font-size: 18px; font-weight: 800; }
+        }
+        @children
+    }
+}
+
+export component SettingsPage inherits ScrollView {
+    in property <SettingsView> s;
+    in property <[color]> palette;
+    callback setting(string, string); // key, value
+
+    // Two columns side by side, each at most 720 px wide: the title and its control stay close on big screens.
+    property <length> col-w: min(720px, (root.width - 14px - 14px) / 2);
+    VerticalLayout {
+        padding-bottom: 16px;
+        padding-right: 14px; // room for the scroll bar
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 14px;
+            VerticalLayout {
+                width: root.col-w;
+                alignment: start;
+                spacing: 14px;
+                Section {
+                    icon: Icon.sun;
+                    title: L.t("Vzhled a jazyk", "Look and language");
+                    Row {
+                        title: L.t("Jazyk", "Language");
+                        hint: L.t("Jazyk celého rozhraní i hlášek převodů.", "Language of the whole interface and the conversion messages.");
+                        Chip { text: "Čeština"; selected: s.lang == "cs"; clicked => { root.setting("lang", "cs"); } }
+                        Chip { text: "English"; selected: s.lang == "en"; clicked => { root.setting("lang", "en"); } }
+                    }
+                    Row {
+                        title: L.t("Režim", "Theme");
+                        Chip { text: L.t("Tmavý", "Dark"); icon: Icon.moon; selected: s.dark; clicked => { root.setting("dark", "1"); } }
+                        Chip { text: L.t("Světlý", "Light"); icon: Icon.sun; selected: !s.dark; clicked => { root.setting("dark", "0"); } }
+                    }
+                    Row {
+                        title: L.t("Barva zvýraznění", "Accent colour");
+                        hint: L.t("Tlačítka, průběh převodu a barva pozadí.", "Buttons, progress bars and the background tint.");
+                        for c[i] in root.palette: Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: c;
+                            border-width: i == s.accent-index ? 3px : 0px;
+                            border-color: Theme.text;
+                            property <float> k: swt.pressed ? 0.92 : swt.has-hover ? 1.1 : 1;
+                            animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+                            transform-scale: self.k * 100%;
+                            swt := TouchArea { mouse-cursor: pointer; clicked => { root.setting("accent", i); } }
+                        }
+                    }
+                }
+
+                Section {
+                    icon: Icon.bolt;
+                    title: L.t("Výkon", "Performance");
+                    Row {
+                        title: L.t("Výchozí kodér videa", "Default video encoder");
+                        hint: L.t("GPU použije hardwarový enkodér, kde ho kodek umí; jinak se převod sám přepne na CPU.", "GPU uses the hardware encoder where the codec has one; otherwise the job switches to the CPU on its own.");
+                        Chip { text: "GPU"; selected: s.gpu; clicked => { root.setting("gpu", "1"); } }
+                        Chip { text: "CPU"; selected: !s.gpu; clicked => { root.setting("gpu", "0"); } }
+                    }
+                    Row {
+                        title: L.t("Dekódování videa na GPU", "Video decoding on the GPU");
+                        hint: s.hw-decoder != "" ? L.t("H.264, HEVC, VP9 a AV1 se čtou na grafické kartě (", "H.264, HEVC, VP9 and AV1 are decoded on the graphics card (") + s.hw-decoder + ")." : L.t("Grafická karta dekódování nenabízí.", "The graphics card offers no decoding.");
+                        Toggle { on: s.hw-decode; enabled: s.hw-decoder != ""; toggled(v) => { root.setting("hw_decode", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: "AVX-512";
+                        hint: s.avx512-supported ? L.t("Rychlejší x265 a SVT-AV1 na CPU (Zen 4/5, Ice Lake a novější).", "Faster x265 and SVT-AV1 on the CPU (Zen 4/5, Ice Lake and newer).") : L.t("Tenhle procesor AVX-512 nemá.", "This processor has no AVX-512.");
+                        Toggle { on: s.avx512; enabled: s.avx512-supported; toggled(v) => { root.setting("avx512", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Souběžné převody", "Parallel conversions");
+                        hint: L.t("Auto: tolik naráz, kolik procesor unese (malé soubory vedle sebe, těžké video samo).", "Auto: as many at once as the CPU can carry (small files side by side, heavy video alone).");
+                        for n in [0, 1, 2, 4, 8]: Chip {
+                            text: n == 0 ? "Auto" : "\{n}";
+                            selected: s.parallel == n;
+                            clicked => { root.setting("parallel", n); }
+                        }
+                    }
+                }
+
+                Section {
+                    icon: Icon.folder;
+                    title: L.t("Ukládání", "Saving");
+                    Row {
+                        title: L.t("Kam ukládat výsledky", "Where to save results");
+                        hint: s.same-dir ? L.t("Vedle originálu. Nic se nikdy nepřepíše – přidá se (1), (2)…", "Next to the original. Nothing is ever overwritten - (1), (2)… is added.") : s.out-dir;
+                        Chip { text: L.t("Vedle originálu", "Next to the original"); selected: s.same-dir; clicked => { root.setting("same_dir", "1"); } }
+                        Chip { text: L.t("Do složky…", "To a folder…"); icon: Icon.folder-open; selected: !s.same-dir; clicked => { root.setting("out_dir", "choose"); } }
+                    }
+                    Row {
+                        title: L.t("Odstranit metadata", "Remove metadata");
+                        hint: L.t("Fotky bez polohy GPS a údajů o fotoaparátu, videa a hudba bez tagů a obalu alba. Hodí se před sdílením.", "Photos without GPS location and camera data, video and music without tags and cover art. Handy before sharing.");
+                        Toggle { on: s.strip-meta; toggled(v) => { root.setting("strip_meta", v ? "1" : "0"); } }
+                    }
+                }
+
+                Section {
+                    icon: Icon.sparkle;
+                    title: L.t("Aktualizace", "Updates");
+                    Row {
+                        title: L.t("Kontrolovat aktualizace", "Check for updates");
+                        hint: L.t("Jediný důvod, proč appka sahá na internet: zjistí nejnovější verzi na GitHubu.", "The only reason the app goes online: it looks up the latest version on GitHub.");
+                        Toggle { on: s.check-updates; toggled(v) => { root.setting("check_updates", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Instalovat automaticky", "Install automatically");
+                        hint: L.t("Až bude appka v oznamovací oblasti a nic nepřevádí. Nastavení zůstane.", "When the app sits in the notification area and converts nothing. Settings are kept.");
+                        Toggle { on: s.auto-update; enabled: s.check-updates; toggled(v) => { root.setting("auto_update", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: s.version;
+                        hint: s.update-status;
+                        if !s.update-ready: Button { text: L.t("Zkontrolovat teď", "Check now"); small: true; clicked => { root.setting("update", "check"); } }
+                        if s.update-ready: Button { text: L.t("Restartovat a aktualizovat", "Restart and update"); icon: Icon.download; primary: true; small: true; clicked => { root.setting("update", "apply"); } }
+                    }
+                }
+
+            }
+            VerticalLayout {
+                width: root.col-w;
+                alignment: start;
+                spacing: 14px;
+                if s.integration: Section {
+                    icon: Icon.gear;
+                    title: L.t("Systém", "System");
+                    Row {
+                        title: L.t("Spouštět se s počítačem", "Start with the computer");
+                        Toggle { on: s.autostart; toggled(v) => { root.setting("autostart", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Po startu jen do oznamovací oblasti", "Start in the notification area only");
+                        hint: L.t("Tiše na pozadí, okno se neotevře.", "Quietly in the background, no window opens.");
+                        Toggle { on: s.start-hidden; enabled: s.autostart; toggled(v) => { root.setting("start_hidden", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Křížek schová do oznamovací oblasti", "Closing hides to the notification area");
+                        hint: L.t("Převody běží dál; ukončení pravým tlačítkem na ikoně.", "Conversions keep running; quit with a right-click on the icon.");
+                        Toggle { on: s.tray; toggled(v) => { root.setting("tray", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Zástupce v nabídce Start", "Start menu shortcut");
+                        Toggle { on: s.shortcut; toggled(v) => { root.setting("shortcut", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("„Otevřít v programu“", "“Open with”");
+                        hint: L.t("TomasekConvert v nabídce Otevřít v programu u souborů.", "TomasekConvert in the Open with menu of files.");
+                        Toggle { on: s.open-with; toggled(v) => { root.setting("open_with", v ? "1" : "0"); } }
+                    }
+                    Row {
+                        title: L.t("Kontextové menu", "Context menu");
+                        hint: L.t("„Převést v TomasekConvert“ na pravém tlačítku u souborů a složek.", "“Convert in TomasekConvert” on the right-click menu of files and folders.");
+                        Toggle { on: s.context-menu; toggled(v) => { root.setting("context_menu", v ? "1" : "0"); } }
+                    }
+                }
+
+                Section {
+                    icon: Icon.download;
+                    title: L.t("Doplněk LibreOffice", "LibreOffice add-on");
+                    Row {
+                        title: s.addon-installed ? L.t("Nainstalovaný", "Installed") : L.t("Není nainstalovaný", "Not installed");
+                        hint: s.addon-status;
+                        if !s.addon-installed && !s.addon-busy: Button { text: L.t("Stáhnout (376 MB)", "Download (376 MB)"); icon: Icon.download; primary: true; small: true; clicked => { root.setting("addon", "install"); } }
+                        if s.addon-installed && !s.addon-busy: Button { text: L.t("Odebrat", "Remove"); icon: Icon.trash; small: true; clicked => { root.setting("addon", "remove"); } }
+                    }
+                }
+
+                Section {
+                    icon: Icon.info;
+                    title: L.t("Statistiky a systém", "Statistics and system");
+                    Muted { text: s.stats; wrap: word-wrap; font-size: 13px; }
+                    Muted { text: s.system; wrap: word-wrap; font-size: 13px; }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        padding-top: 8px;
+                        Button { text: L.t("Složka s nastavením", "Settings folder"); icon: Icon.folder; small: true; clicked => { root.setting("open", "appdir"); } }
+                        Button { text: "GitHub"; icon: Icon.open-out; small: true; clicked => { root.setting("open", "github"); } }
+                    }
+                }
+
+            }
+        }
+        if s.note != "": Muted { text: s.note; horizontal-alignment: center; color: Theme.warn; }
+    }
+}
