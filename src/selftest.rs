@@ -20,7 +20,7 @@ fn work(name: &str) -> PathBuf {
 }
 
 fn sh(args: &[&str]) {
-    let o = Command::new(args[0]).args(&args[1..]).output().unwrap();
+    let o = Command::new(crate::tools::test_bin(args[0])).args(&args[1..]).output().unwrap();
     assert!(o.status.success(), "{:?}: {}", args, String::from_utf8_lossy(&o.stderr));
 }
 

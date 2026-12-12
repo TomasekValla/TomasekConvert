@@ -1359,7 +1359,9 @@ mod real {
         let (_, p, _) = run(&ctx, &src, "mkv", Edits { tracks, ..Edits::default() }, &d);
         let au: Vec<&Stream> = p.audio_streams().collect();
         assert_eq!(au.len(), 1);
-        assert_eq!((au[0].lang.as_str(), au[0].title.as_str(), au[0].default), ("ces", "Čeština", true));
+        // Matroska stores the bibliographic code; newer FFmpeg writes "cze" for "ces".
+        assert!(matches!(au[0].lang.as_str(), "ces" | "cze"), "{}", au[0].lang);
+        assert_eq!((au[0].title.as_str(), au[0].default), ("Čeština", true));
         // Soft subtitles from an SRT file into MP4, and a new soundtrack replacing the original.
         let srt = d.join("subs.srt");
         std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:02,000\nAhoj světe\n").unwrap();

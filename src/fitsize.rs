@@ -511,8 +511,10 @@ fn cpu_two_pass(
             vec![s("-x265-params"), format!("pass=2:stats='{stats_s}':log-level=error")],
         ),
         "h264" => (
-            vec![s("-pass"), s("1"), s("-passlogfile"), stats_s.clone()],
-            vec![s("-pass"), s("2"), s("-passlogfile"), stats_s.clone()],
+            // Video only: newer FFmpeg applies a bare -pass to the audio encoder too, which then
+            // looks for a log file pass 1 never wrote.
+            vec![s("-pass:v"), s("1"), s("-passlogfile:v"), stats_s.clone()],
+            vec![s("-pass:v"), s("2"), s("-passlogfile:v"), stats_s.clone()],
         ),
         _ => (vec![], vec![]), // AV1 (SVT): one pass, the size loop corrects
     };
