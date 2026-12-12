@@ -8,11 +8,12 @@ APP="dist/TomasekConvert.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/TomasekConvert"; chmod +x "$APP/Contents/MacOS/TomasekConvert"
 
-# ikona .icns z assets/icon.png
+# .icns from the 1024 px app icon of the brand set (sharp up to 512@2x)
+ICON_SRC="$ROOT/assets/brand/png/tc3-icon-1024.png"
 ICONSET="$(mktemp -d)/icon.iconset"; mkdir -p "$ICONSET"
-for s in 16 32 64 128 256; do
-  sips -z $s $s "$ROOT/assets/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) "$ROOT/assets/icon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+for s in 16 32 128 256 512; do
+  sips -z $s $s "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$ICON_SRC" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/icon.icns"
 

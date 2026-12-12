@@ -102,11 +102,21 @@ component NavBar inherits Rectangle {
     lay := HorizontalLayout {
         padding: 10px;
         spacing: 6px;
+        // Brand: the TomasekConvert 3 mark (C, T, 3 in one stroke) and the name.
         Rectangle {
-            width: logo.preferred-width + 32px;
-            border-radius: 20px;
-            background: Theme.accent;
-            logo := Text { text: "TOMASEK"; font-family: Theme.font; font-size: 19px; font-weight: 900; color: Theme.on-accent; }
+            width: brand.preferred-width + 24px;
+            brand := HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+                Image {
+                    source: @image-url("img/mark.png");
+                    width: 33px;
+                    height: 24px;
+                    y: (parent.height - self.height) / 2;
+                    image-rendering: smooth;
+                }
+                Text { text: "TC3"; font-family: Theme.font; font-size: 19px; font-weight: 900; color: Theme.text; vertical-alignment: center; }
+            }
         }
         n0 := NavItem { text: L.t("Převést", "Convert"); icon: Icon.arrow-right; selected: page == 0; count: count; clicked => { page = 0; } }
         n1 := NavItem { text: L.t("Nástroje", "Tools"); icon: Icon.wrench; selected: page == 1; clicked => { page = 1; } }
@@ -415,8 +425,10 @@ component OptionsDialog inherits Rectangle {
 // ---------------------------------------------------------------- window
 
 export component MainWindow inherits Window {
-    in property <string> window-title: "TomasekConvert";
+    in property <string> window-title: "TomasekConvert 3";
     title: root.window-title;
+    // Title bar and taskbar icon (48 px: sharp at 100-150 % scaling)
+    icon: @image-url("img/icon.png");
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 860px;

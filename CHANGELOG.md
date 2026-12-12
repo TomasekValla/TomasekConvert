@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1
+
+- The new logo is now the app icon everywhere: window title bar, taskbar, tray, installer, Start menu / launcher
+  and the macOS app (3.0.0 still showed the old purple "T").
+- The window is called "TomasekConvert 3"; the top bar shows the new mark with "TC3".
+
 ## 3.0.0
 
 A new interface, built from scratch with [Slint](https://slint.dev), and many more things the app can do to a file -

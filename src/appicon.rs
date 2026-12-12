@@ -1,4 +1,4 @@
-//! Ikona aplikace (fialové T) vložená přímo v binárce.
+//! App icon (the TomasekConvert 3 mark), embedded in the binary.
 pub fn rgba() -> (Vec<u8>, u32, u32) {
     let img = image::load_from_memory(include_bytes!("../assets/icon.png"))
         .map(|i| i.to_rgba8())

@@ -337,9 +337,9 @@ impl State {
         let title = if frac_n > 0 {
             let total = run + done + failed;
             let finished = (done + failed) as f32 + frac_sum;
-            format!("{:.0} % · TomasekConvert", finished / total.max(1) as f32 * 100.0)
+            format!("{:.0} % · TomasekConvert 3", finished / total.max(1) as f32 * 100.0)
         } else {
-            "TomasekConvert".to_string()
+            "TomasekConvert 3".to_string()
         };
         ui.set_window_title(title.into());
     }

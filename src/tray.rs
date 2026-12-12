@@ -30,7 +30,10 @@ pub fn show_window() {
         Win32::UI::WindowsAndMessaging::{FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW},
     };
     unsafe {
-        if let Ok(hwnd) = FindWindowW(PCWSTR::null(), w!("TomasekConvert")) {
+        // 3.0 UI: "TomasekConvert 3"; the classic UI (--classic): "TomasekConvert"
+        let hwnd = FindWindowW(PCWSTR::null(), w!("TomasekConvert 3"))
+            .or_else(|_| FindWindowW(PCWSTR::null(), w!("TomasekConvert")));
+        if let Ok(hwnd) = hwnd {
             let _ = ShowWindow(hwnd, SW_SHOW);
             let _ = ShowWindow(hwnd, SW_RESTORE);
             let _ = SetForegroundWindow(hwnd);
@@ -91,7 +94,7 @@ pub fn create_with(
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
-        .with_tooltip("TomasekConvert")
+        .with_tooltip("TomasekConvert 3")
         .with_icon(icon)
         .build()
         .ok()?;
