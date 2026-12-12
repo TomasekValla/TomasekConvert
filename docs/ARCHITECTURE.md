@@ -1,7 +1,28 @@
 # Architecture
 
-Single Rust binary (`TomasekConvert`), GUI with **egui / eframe 0.33** (glow backend). Heavy lifting is done by external
-tools started as child processes (FFmpeg, ImageMagick, Pandoc, Typst, qpdf) and by Rust crates (PDFium bindings, archives).
+Single Rust binary (`TomasekConvert`). Since 3.0 the GUI is **Slint 1.19** (winit backend, `ui/*.slint`, state and
+logic in `src/ui3.rs`); the 2.x **egui / eframe** interface is still compiled in and starts with `--classic` (to be
+removed in a later release). Heavy lifting is done by external tools started as child processes (FFmpeg, ImageMagick,
+Pandoc, Typst, qpdf) and by Rust crates (PDFium bindings, archives).
+
+## The 3.0 interface (`src/ui3.rs`, `ui/`)
+
+```
+ui/app.slint        MainWindow: nav bar, workspace, overlays (palette, wheel, tour, wizard), keyboard shortcuts
+ui/workspace.slint  file list, file detail (preview, tracks, steps, summary), inspector
+ui/quality.slint    presets, fit-to-size choices, custom settings
+ui/steps.slint      step editors (EditView) and the Ctrl+K palette
+ui/wheel.slint      the step wheel;  ui/tracks.slint the track table;  ui/tools.slint the Tools page
+ui/tour.slint, ui/wizard.slint, ui/settings.slint, ui/theme.slint (palette, motion tokens, L.t() strings)
+src/edits.rs        edit steps (Edits) -> ffmpeg filters / ImageMagick arguments, split / join / stills / scrub GPS
+src/ui3.rs          State (items, recipes, prefs), step list (step_defs), compose_opts (preset + steps -> Opts),
+                    background actions, probing queue, updates, tray; headless snapshots for checks
+```
+
+Each file has a `Choice` (preset / custom values) and a `Recipe` (steps + editor values + track table);
+`compose_opts` turns both into `Opts` for the engines. `step_defs` says which steps a file and its target can take
+(and why not). The UI state lives in a thread-local `State`; background threads send results back with `later(...)`.
+Headless pictures of the UI: `TomasekConvert --ui3-snapshot out.png <mode>` (see `snapshot` in `ui3.rs`).
 
 ```
 src/
@@ -31,7 +52,10 @@ src/
   instance.rs    single instance: lock file + inbox directory (no sockets)
   tray.rs        system tray (Windows) + Win32 helper to restore the window
   update.rs      opt-in update check + download (SHA-256) + install (Windows installer / in-place replace)
-  ui_setup.rs    first-run wizard and the update banner
+  ui_setup.rs    first-run wizard and the update banner (classic UI)
+  edits.rs       edit steps of the 3.0 UI (filters, image arguments, split / join, stills, GPS scrub)
+  fitsize.rs     fit-to-size: budget, test encodes of candidate sizes, final encode with size check
+  ui3.rs         the 3.0 interface (Slint)
   selftest.rs    integration tests (cfg(test))
 build.rs         downloads tools per target, zstd-compresses them, embeds icon/version info (Windows)
 ```

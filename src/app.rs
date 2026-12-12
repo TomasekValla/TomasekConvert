@@ -22,7 +22,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        mpsc, Arc, Condvar, Mutex,
+        mpsc, Arc,
     },
     thread,
     time::Instant,
@@ -79,7 +79,13 @@ const SETTINGS_VER: u32 = 2;
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dark: true, same_dir: true, out_dir: String::new(), hw: HwMode::Auto, hw_decode: true, parallel: 0,
+        Settings {
+            dark: true,
+            same_dir: true,
+            out_dir: String::new(),
+            hw: HwMode::Auto,
+            hw_decode: true,
+            parallel: 0,
             tray: true,
             shortcut_done: false,
             lang: "en".into(),
@@ -103,7 +109,8 @@ impl Settings {
         app_dir().join("settings.json")
     }
     pub fn load() -> Settings {
-        let mut s: Settings = std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut s: Settings =
+            std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         if s.ver < 2 {
             // do 2.1 byla výchozí hodnota napevno 2 souběžné převody; nově "Auto" (podle jader procesoru)
             s.parallel = 0;
@@ -160,50 +167,6 @@ impl Task {
     }
     pub fn elapsed(&self) -> f64 {
         self.shared.started().map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0)
-    }
-}
-
-/// Plánovač úloh. V režimu Auto má každá úloha váhu podle toho, kolik procesoru si vezme
-/// (obrázek/zvuk = 1, video na GPU = 3, video na CPU = polovina vláken) a běží tolik úloh,
-/// kolik se jich vejde do počtu vláken. Dřív to byly napevno 2 úlohy, takže spousta rychlých převodů
-/// využívala jen pár procent CPU.
-struct Slots {
-    used: Mutex<usize>,
-    cv: Condvar,
-    cap: Arc<AtomicUsize>,
-    auto: Arc<AtomicBool>,
-}
-
-impl Slots {
-    fn weight(&self, w: usize) -> usize {
-        if self.auto.load(Ordering::Relaxed) {
-            w.clamp(1, self.cap.load(Ordering::Relaxed).max(1))
-        } else {
-            1
-        }
-    }
-    /// Počká na volné místo; vrací skutečně zabranou váhu (nebo `None`, když byla úloha zrušena).
-    fn acquire(&self, shared: &Shared, weight: usize) -> Option<usize> {
-        let mut g = self.used.lock().unwrap();
-        loop {
-            if shared.cancelled() {
-                return None;
-            }
-            let w = self.weight(weight);
-            if *g == 0 || *g + w <= self.cap.load(Ordering::Relaxed).max(1) {
-                *g += w;
-                return Some(w);
-            }
-            g = self.cv.wait_timeout(g, std::time::Duration::from_millis(200)).unwrap().0;
-        }
-    }
-    fn is_idle(&self) -> bool {
-        *self.used.lock().unwrap() == 0
-    }
-    fn release(&self, w: usize) {
-        let mut g = self.used.lock().unwrap();
-        *g = g.saturating_sub(w);
-        self.cv.notify_all();
     }
 }
 
@@ -286,11 +249,13 @@ impl App {
             thread::spawn(move || {
                 let txn = tx.clone();
                 let ctxn = ctx.clone();
+                crate::util::clean_stale_tmp();
                 let tools = Tools::prepare(move |m| {
                     let _ = txn.send(Bg::BootNote(m.to_string()));
                     ctxn.request_repaint();
                 });
-                let _ = tx.send(Bg::BootNote(tr!("Detekuji CPU, GPU a AMF…", "Detecting CPU, GPU and encoders…").into()));
+                let _ =
+                    tx.send(Bg::BootNote(tr!("Detekuji CPU, GPU a AMF…", "Detecting CPU, GPU and encoders…").into()));
                 ctx.request_repaint();
                 let si = crate::hw::detect(&tools);
                 let _ = tx.send(Bg::Ready(tools, si));
@@ -329,7 +294,7 @@ impl App {
             egui: ctx,
             tab: Tab::Upload,
             tool_tab: ToolTab::Pdf,
-            slots: Arc::new(Slots { used: Mutex::new(0), cv: Condvar::new(), cap: max_parallel.clone(), auto: auto_parallel.clone() }),
+            slots: Arc::new(Slots::new(max_parallel.clone(), auto_parallel.clone())),
             max_parallel,
             auto_parallel,
             settings,
@@ -471,7 +436,12 @@ impl App {
     }
 
     pub fn default_opts(&self) -> Opts {
-        Opts { hw: self.settings.hw, hw_decode: self.settings.hw_decode, avx512: self.settings.avx512, ..Opts::default() }
+        Opts {
+            hw: self.settings.hw,
+            hw_decode: self.settings.hw_decode,
+            avx512: self.settings.avx512,
+            ..Opts::default()
+        }
     }
 
     pub fn out_dir_for(&self, input: &std::path::Path) -> PathBuf {
@@ -506,7 +476,8 @@ impl App {
             let res = if let Some(w) = slots.acquire(&sh, weight) {
                 sh.mark_started();
                 let t0 = Instant::now();
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&ctx))).unwrap_or_else(|_| Err(tr!("Interní chyba (panic)", "Internal error (panic)").into()));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&ctx)))
+                    .unwrap_or_else(|_| Err(tr!("Interní chyba (panic)", "Internal error (panic)").into()));
                 slots.release(w);
                 (r, t0.elapsed().as_secs_f64())
             } else {
@@ -615,7 +586,12 @@ impl App {
                     }
                 }
                 Bg::UpdateTick => {
-                    let idle = matches!(self.update, crate::update::UpdateState::Idle | crate::update::UpdateState::UpToDate | crate::update::UpdateState::Error(_));
+                    let idle = matches!(
+                        self.update,
+                        crate::update::UpdateState::Idle
+                            | crate::update::UpdateState::UpToDate
+                            | crate::update::UpdateState::Error(_)
+                    );
                     if self.settings.check_updates && self.ready && idle {
                         self.check_update();
                     }
@@ -751,7 +727,14 @@ impl App {
         let Some(fmt) = it.fmt().cloned() else { return };
         let out_dir = it.out_dir.clone().unwrap_or_else(|| self.out_dir_for(&it.path));
         let _ = std::fs::create_dir_all(&out_dir);
-        let job = ConvertJob { input: it.path.clone(), in_ext: it.in_ext.clone(), kind: it.kind, fmt: fmt.clone(), opts: it.opts.clone(), out_dir };
+        let job = ConvertJob {
+            input: it.path.clone(),
+            in_ext: it.in_ext.clone(),
+            kind: it.kind,
+            fmt: fmt.clone(),
+            opts: it.opts.clone(),
+            out_dir,
+        };
         let meta = TaskMeta {
             name: it.name.clone(),
             from: if it.in_ext.is_empty() { tr!("složka", "folder").into() } else { it.in_ext.clone() },
@@ -798,6 +781,7 @@ pub fn pick_default(kind: Kind, in_ext: &str, targets: &[Fmt]) -> usize {
         Kind::Archive => &["folder", "zip"],
         Kind::Folder => &["zip", "7z"],
         Kind::Subtitle => &["srt", "ass", "vtt"],
+        Kind::Office => &["pdf"],
         Kind::Other => &[],
     };
     for p in prefs {
@@ -839,7 +823,8 @@ impl eframe::App for App {
             }
         }
         // křížek = schovat do tray (převody dál běží)
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && self.settings.tray && self.tray.is_some() {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && self.settings.tray && self.tray.is_some()
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.visible.store(false, Ordering::Relaxed);
@@ -867,11 +852,18 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
 
-        egui::TopBottomPanel::top("nav").frame(egui::Frame::NONE.inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 6 })).show(ctx, |ui| {
-            self.nav(ui);
-        });
+        egui::TopBottomPanel::top("nav")
+            .frame(egui::Frame::NONE.inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 6 }))
+            .show(ctx, |ui| {
+                self.nav(ui);
+            });
         egui::TopBottomPanel::bottom("footer")
-            .frame(egui::Frame::new().fill(footer_bg()).stroke(egui::Stroke::new(1.0_f32, border())).inner_margin(Margin::symmetric(16, 10)))
+            .frame(
+                egui::Frame::new()
+                    .fill(footer_bg())
+                    .stroke(egui::Stroke::new(1.0_f32, border()))
+                    .inner_margin(Margin::symmetric(16, 10)),
+            )
             .show(ctx, |ui| self.footer(ui));
 
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
@@ -883,7 +875,13 @@ impl eframe::App for App {
                     ui.add_space(14.0);
                     ui.spinner();
                     ui.label(muted(self.boot_note.clone()));
-                    ui.label(muted(tr!("Při prvním spuštění se vložené nástroje rozbalí (pár sekund).", "On first launch the bundled tools are unpacked (a few seconds).")).size(12.0));
+                    ui.label(
+                        muted(tr!(
+                            "Při prvním spuštění se vložené nástroje rozbalí (pár sekund).",
+                            "On first launch the bundled tools are unpacked (a few seconds)."
+                        ))
+                        .size(12.0),
+                    );
                 });
                 return;
             }
@@ -923,13 +921,24 @@ impl eframe::App for App {
             let rect = ctx.content_rect();
             let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("dropveil")));
             p.rect_filled(rect, CornerRadius::ZERO, Color32::from_rgba_unmultiplied(255, 130, 235, 40));
-            p.text(rect.center(), egui::Align2::CENTER_CENTER, tr!("Pusť soubory sem", "Drop files here"), bold(34.0), Color32::WHITE);
+            p.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                tr!("Pusť soubory sem", "Drop files here"),
+                bold(34.0),
+                Color32::WHITE,
+            );
         }
         if let Some((msg, t)) = &self.toast {
             if t.elapsed().as_secs() < 4 {
-                egui::Area::new(egui::Id::new("toast")).anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -60.0)).show(ctx, |ui| {
-                    card_frame(Color32::from_rgb(34, 30, 44)).show(ui, |ui| ui.label(RichText::new(msg.clone()).color(Color32::from_rgb(244, 240, 248))));
-                });
+                egui::Area::new(egui::Id::new("toast")).anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -60.0)).show(
+                    ctx,
+                    |ui| {
+                        card_frame(Color32::from_rgb(34, 30, 44)).show(ui, |ui| {
+                            ui.label(RichText::new(msg.clone()).color(Color32::from_rgb(244, 240, 248)))
+                        });
+                    },
+                );
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 self.toast = None;
@@ -947,7 +956,11 @@ impl App {
         let avail = ui.available_width();
         // v úzkém okně mají neaktivní záložky jen ikonu (popisek je v tooltipu)
         let compact = avail < 1020.0;
-        let frame = egui::Frame::new().fill(card_c()).stroke(egui::Stroke::new(1.0_f32, border())).corner_radius(CornerRadius::same(20)).inner_margin(Margin::symmetric(10, 8));
+        let frame = egui::Frame::new()
+            .fill(card_c())
+            .stroke(egui::Stroke::new(1.0_f32, border()))
+            .corner_radius(CornerRadius::same(20))
+            .inner_margin(Margin::symmetric(10, 8));
         let mut measured = known;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -955,7 +968,12 @@ impl App {
             let r = frame.show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.add(egui::Button::new(RichText::new("TOMASEK").font(bold(22.0)).color(accent_text())).fill(accent()).corner_radius(CornerRadius::same(14)).min_size(vec2(104.0, 44.0)));
+                    ui.add(
+                        egui::Button::new(RichText::new("TOMASEK").font(bold(22.0)).color(accent_text()))
+                            .fill(accent())
+                            .corner_radius(CornerRadius::same(14))
+                            .min_size(vec2(104.0, 44.0)),
+                    );
                     let tabs = [
                         (Tab::Upload, ph::UPLOAD_SIMPLE, tr!("Nahrát", "Upload")),
                         (Tab::Queue, ph::ARROWS_CLOCKWISE, tr!("Konvertovat", "Convert")),
@@ -967,8 +985,16 @@ impl App {
                     ];
                     for (t, icon, label) in tabs {
                         let active = self.tab == t;
-                        let count = if t == Tab::Queue && !self.items.is_empty() { format!(" ({})", self.items.len()) } else { String::new() };
-                        let text = if compact && !active { format!("{icon}{count}") } else { format!("{icon}  {label}{count}") };
+                        let count = if t == Tab::Queue && !self.items.is_empty() {
+                            format!(" ({})", self.items.len())
+                        } else {
+                            String::new()
+                        };
+                        let text = if compact && !active {
+                            format!("{icon}{count}")
+                        } else {
+                            format!("{icon}  {label}{count}")
+                        };
                         let b = egui::Button::new(RichText::new(text).font(bold(14.5)))
                             .fill(if active { card_hi() } else { Color32::TRANSPARENT })
                             .corner_radius(CornerRadius::same(12))
@@ -983,8 +1009,20 @@ impl App {
                     }
                     ui.separator();
                     let moon = if self.settings.dark { ph::MOON } else { ph::SUN };
-                    let tip = if self.settings.dark { tr!("Přepnout na světlý vzhled", "Switch to light theme") } else { tr!("Přepnout na tmavý vzhled", "Switch to dark theme") };
-                    if ui.add(egui::Button::new(RichText::new(moon).size(18.0)).fill(Color32::TRANSPARENT).min_size(vec2(40.0, 40.0))).on_hover_text(tip).clicked() {
+                    let tip = if self.settings.dark {
+                        tr!("Přepnout na světlý vzhled", "Switch to light theme")
+                    } else {
+                        tr!("Přepnout na tmavý vzhled", "Switch to dark theme")
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(moon).size(18.0))
+                                .fill(Color32::TRANSPARENT)
+                                .min_size(vec2(40.0, 40.0)),
+                        )
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
                         self.settings.dark = !self.settings.dark;
                         self.apply_theme();
                         self.settings.save();
@@ -1017,13 +1055,41 @@ impl App {
             let dim = |s: String| RichText::new(s).color(muted_c()).size(13.0);
             ui.label(dim(format!("TomasekConvert  ·  {}", env!("CARGO_PKG_VERSION"))));
             if self.ready {
-                ui.label(dim(format!("{}  CPU: {} ({}C/{}T{})", ph::CPU, self.si.cpu, self.si.cores, self.si.threads, if self.si.avx512 { ", AVX-512" } else { "" })));
+                ui.label(dim(format!(
+                    "{}  CPU: {} ({}C/{}T{})",
+                    ph::CPU,
+                    self.si.cpu,
+                    self.si.cores,
+                    self.si.threads,
+                    if self.si.avx512 { ", AVX-512" } else { "" }
+                )));
                 ui.label(dim(format!("{}  GPU: {}", ph::GRAPHICS_CARD, self.si.gpu_label())));
                 let bs: Vec<&str> = self.si.backends().iter().map(|b| b.short()).collect();
-                ui.label(dim(if bs.is_empty() { tr!("Hardwarové enkodéry: nenalezeny", "Hardware encoders: none found").to_string() } else { format!("{}: {}", tr!("Hardwarové enkodéry", "Hardware encoders"), bs.join(", ")) }));
+                ui.label(dim(if bs.is_empty() {
+                    tr!("Hardwarové enkodéry: nenalezeny", "Hardware encoders: none found").to_string()
+                } else {
+                    format!("{}: {}", tr!("Hardwarové enkodéry", "Hardware encoders"), bs.join(", "))
+                }));
                 // NVIDIA karta je, ale NVENC nejede, protože ovladač je starý -> řekni to rovnou
-                if self.si.has_nvidia() && self.si.failures_of(crate::gpu::Backend::Nvenc).iter().any(|(_, f)| matches!(f, crate::gpu::Fail::DriverTooOld(_))) {
-                    ui.label(RichText::new(format!("{}  {}", ph::WARNING, tr!("NVENC: aktualizuj ovladač NVIDIA (Nastavení)", "NVENC: update the NVIDIA driver (see Settings)"))).color(warn()).size(13.0));
+                if self.si.has_nvidia()
+                    && self
+                        .si
+                        .failures_of(crate::gpu::Backend::Nvenc)
+                        .iter()
+                        .any(|(_, f)| matches!(f, crate::gpu::Fail::DriverTooOld(_)))
+                {
+                    ui.label(
+                        RichText::new(format!(
+                            "{}  {}",
+                            ph::WARNING,
+                            tr!(
+                                "NVENC: aktualizuj ovladač NVIDIA (Nastavení)",
+                                "NVENC: update the NVIDIA driver (see Settings)"
+                            )
+                        ))
+                        .color(warn())
+                        .size(13.0),
+                    );
                 }
                 if let Some(d) = self.si.hw_decoder() {
                     ui.label(dim(format!("{}: {d}", tr!("HW dekódování", "HW decoding"))));

@@ -26,7 +26,12 @@ pub struct Shared {
 
 impl Shared {
     pub fn new() -> Arc<Shared> {
-        Arc::new(Shared { started: Mutex::new(None), frac: AtomicU32::new((-1.0f32).to_bits()), cancel: AtomicBool::new(false), note: Mutex::new(String::new()) })
+        Arc::new(Shared {
+            started: Mutex::new(None),
+            frac: AtomicU32::new((-1.0f32).to_bits()),
+            cancel: AtomicBool::new(false),
+            note: Mutex::new(String::new()),
+        })
     }
     /// Úloha skutečně začala běžet (před tím čekala ve frontě).
     pub fn mark_started(&self) {
@@ -178,4 +183,51 @@ pub fn part_path(out: &std::path::Path) -> PathBuf {
 
 pub fn finish_part(part: &std::path::Path, out: &std::path::Path) -> Res<()> {
     std::fs::rename(part, out).map_err(|e| trf!("Nelze uložit výsledek: {e}", "Could not save the result: {e}"))
+}
+
+/// Plánovač úloh. V režimu Auto má každá úloha váhu podle toho, kolik procesoru si vezme
+/// (obrázek/zvuk = 1, video na GPU = 3, video na CPU = polovina vláken) a běží tolik úloh,
+/// kolik se jich vejde do počtu vláken. Dřív to byly napevno 2 úlohy, takže spousta rychlých převodů
+/// využívala jen pár procent CPU.
+pub struct Slots {
+    used: Mutex<usize>,
+    cv: std::sync::Condvar,
+    cap: Arc<std::sync::atomic::AtomicUsize>,
+    auto: Arc<AtomicBool>,
+}
+
+impl Slots {
+    pub fn new(cap: Arc<std::sync::atomic::AtomicUsize>, auto: Arc<AtomicBool>) -> Slots {
+        Slots { used: Mutex::new(0), cv: std::sync::Condvar::new(), cap, auto }
+    }
+    pub fn weight(&self, w: usize) -> usize {
+        if self.auto.load(Ordering::Relaxed) {
+            w.clamp(1, self.cap.load(Ordering::Relaxed).max(1))
+        } else {
+            1
+        }
+    }
+    /// Počká na volné místo; vrací skutečně zabranou váhu (nebo `None`, když byla úloha zrušena).
+    pub fn acquire(&self, shared: &Shared, weight: usize) -> Option<usize> {
+        let mut g = self.used.lock().unwrap();
+        loop {
+            if shared.cancelled() {
+                return None;
+            }
+            let w = self.weight(weight);
+            if *g == 0 || *g + w <= self.cap.load(Ordering::Relaxed).max(1) {
+                *g += w;
+                return Some(w);
+            }
+            g = self.cv.wait_timeout(g, std::time::Duration::from_millis(200)).unwrap().0;
+        }
+    }
+    pub fn is_idle(&self) -> bool {
+        *self.used.lock().unwrap() == 0
+    }
+    pub fn release(&self, w: usize) {
+        let mut g = self.used.lock().unwrap();
+        *g = g.saturating_sub(w);
+        self.cv.notify_all();
+    }
 }

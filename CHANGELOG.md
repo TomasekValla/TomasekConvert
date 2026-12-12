@@ -1,5 +1,51 @@
 # Changelog
 
+## 3.0.0
+
+A new interface, built from scratch with [Slint](https://slint.dev), and many more things the app can do to a file -
+still local, still without an internet connection.
+
+**The new workspace**
+- Uses the whole window: the file list on the left, the selected file in the middle (preview frame, tracks, what will
+  happen), an inspector on the right (quality, tracks, the step being edited). On narrow windows the inspector slides in.
+- Every file says what will happen before it runs: a green badge for lossless (stream copy or repack), purple for a
+  re-encode, and the exact FFmpeg command on request.
+- **Copy or Convert** per file: Copy keeps the streams as they are (seconds, lossless) whenever the target allows it.
+- Quality presets: Same quality, Smaller file, Fit into a size, Compatible - or custom settings with an Advanced part.
+- **Fit into a size** (e.g. 10 MB for Discord): choose the codec, GPU or CPU, and what the app may give up to fit -
+  lower resolution, lower frame rate, sound (original copied, stereo at a fixed bitrate, mono, none) or only a part of
+  the video. Also available as a rate-control mode inside the custom settings.
+- Track sizes in MB for every track (from the container's statistics, the bitrate, or by counting the packets).
+
+**Steps** - a recipe per file, applied in one run
+- Time: trim, cut out a part in the middle, speed (pitch kept), fade in / out, audio offset, steady frame rate,
+  split every N minutes / by chapters / at silence / by a CUE sheet.
+- Picture: rotate / mirror (also by the rotation flag only, no re-encode), crop (black bars found automatically, or an
+  aspect ratio), brightness / contrast / saturation, HDR to SDR, text on the picture, stabilise, deinterlace, denoise.
+- Sound: volume and loudness normalisation, mute, mono / stereo, remove silence.
+- Tracks: keep / drop / default / language / title per track, add or replace the sound, add subtitles, burn subtitles
+  into the picture.
+- Pictures: exact size (fit / fill / pad), shrink under N KB (JPEG / WebP), crop borders or an aspect ratio, rotate,
+  colour, text.
+- Metadata: title, comment, date, artist / album / track number, cover picture, remove chapters, remove only the
+  location (GPS) from photos and videos.
+- Files: extract the sound or the subtitles losslessly, stills from a video, an overview sheet, join files with the
+  same codec, repair a broken file. Archives: password (AES), volumes of N MB, integrity test.
+- Find steps with the **Ctrl+K palette** or the **step wheel** (hold the right mouse button or Q); steps a file cannot
+  take are listed with the reason. Recipes can be saved and applied to every file of the same kind.
+
+**Tools page**: PDF merge (also images, documents and - with the LibreOffice add-on - Office files), split, pages,
+rotate, shrink, password, and the new **page numbers / watermark / flatten**. Locked PDFs take their password in
+every tool. Long jobs can be stopped.
+
+**Also new**
+- One-line installers for Windows, Linux (Arch, Debian / Ubuntu, Fedora / RHEL, openSUSE, or a portable copy) and
+  macOS; every release file is signed with minisign and the installers check the signature. New `.rpm` and Arch packages.
+- First-run wizard and a short guided tour (replay it with the question mark in the top bar).
+- Settings in two columns; the update check, download and automatic install work as in 2.2.
+- Dropped folders are read in the background; at most four files are analysed at once.
+- The 2.x interface is still included for one release: start the app with `--classic`.
+
 ## 2.2.4
 
 - **Idle CPU v traji (skutečná příčina)**: po schování okna do tray se smyčka událostí zasekla v `ControlFlow::Poll`

@@ -27,6 +27,21 @@ pub fn app_dir() -> PathBuf {
     d
 }
 
+/// Removes leftovers of conversions that were killed half-way (app closed, crash): everything in the app's temp
+/// folder older than a day. Runs once at start; finished jobs clean up after themselves.
+pub fn clean_stale_tmp() {
+    let Ok(rd) = std::fs::read_dir(app_dir().join("tmp")) else { return };
+    let day = std::time::Duration::from_secs(24 * 3600);
+    for e in rd.flatten() {
+        let old =
+            e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > day);
+        if old {
+            let p = e.path();
+            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+    }
+}
+
 pub fn find_in_path(name: &str) -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&paths) {
@@ -147,7 +162,10 @@ pub fn path_size(p: &Path) -> u64 {
 #[cfg(windows)]
 fn win_path(p: &Path) -> String {
     let s = p.to_string_lossy().to_string();
-    let s = s.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| s.strip_prefix(r"\\?\").unwrap_or(&s).to_string());
+    let s = s
+        .strip_prefix(r"\\?\UNC\")
+        .map(|r| format!(r"\\{r}"))
+        .unwrap_or_else(|| s.strip_prefix(r"\\?\").unwrap_or(&s).to_string());
     s.replace('/', "\\")
 }
 
@@ -183,7 +201,13 @@ pub fn reveal(path: &Path) {
         if path.exists() {
             let uri = format!("file://{}", path.to_string_lossy().replace(' ', "%20"));
             let ok = Command::new("dbus-send")
-                .args(["--session", "--print-reply", "--dest=org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems"])
+                .args([
+                    "--session",
+                    "--print-reply",
+                    "--dest=org.freedesktop.FileManager1",
+                    "/org/freedesktop/FileManager1",
+                    "org.freedesktop.FileManager1.ShowItems",
+                ])
                 .arg(format!("array:string:{uri}"))
                 .arg("string:")
                 .stdout(std::process::Stdio::null())
@@ -201,10 +225,7 @@ pub fn reveal(path: &Path) {
 }
 
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 /// Otevře soubor/složku výchozí aplikací.

@@ -1,0 +1,85 @@
+// First-run tour (like the TVFS music player's): the real controls are spotlighted one by one, the rest of the window
+// dims, a card explains. Steps with `wait` let the person try it and only then go on. Shown once; "?" replays it.
+// The spotlight is a hole: four dim panels around it take the clicks, the hole lets them through to the control.
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Label, Muted } from "components.slint";
+
+export struct TourStep {
+    title: string,
+    text: string,
+    x: length,          // target rectangle in window coordinates (w = 0: no target, the card is centred)
+    y: length,
+    w: length,
+    h: length,
+    wait: bool,         // Next stays off until the person has done it
+    done-text: string,  // shown once it is done
+    next: string,       // label of the Next button ("" = "Next")
+}
+
+export component TourOverlay inherits Rectangle {
+    in property <TourStep> st;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> satisfied;
+    callback next;
+    callback back;
+    callback skip;
+
+    property <length> pad: 8px;
+    property <bool> target: root.st.w > 0;
+    property <length> hx: root.target ? root.st.x - root.pad : root.width / 2;
+    property <length> hy: root.target ? root.st.y - root.pad : root.height / 2;
+    property <length> hw: root.target ? root.st.w + 2 * root.pad : 0px;
+    property <length> hh: root.target ? root.st.h + 2 * root.pad : 0px;
+    animate hx, hy, hw, hh { duration: Motion.t-move; easing: Motion.smooth; }
+
+    // four dim panels around the hole (they take the clicks), the hole stays free
+    Rectangle { x: 0; y: 0; width: root.width; height: max(0px, root.hy); background: Theme.scrim; TouchArea { } }
+    Rectangle { x: 0; y: root.hy + root.hh; width: root.width; height: max(0px, root.height - root.hy - root.hh); background: Theme.scrim; TouchArea { } }
+    Rectangle { x: 0; y: root.hy; width: max(0px, root.hx); height: root.hh; background: Theme.scrim; TouchArea { } }
+    Rectangle { x: root.hx + root.hw; y: root.hy; width: max(0px, root.width - root.hx - root.hw); height: root.hh; background: Theme.scrim; TouchArea { } }
+    if root.target: Rectangle {
+        x: root.hx;
+        y: root.hy;
+        width: root.hw;
+        height: root.hh;
+        border-radius: 16px;
+        border-width: 2px;
+        border-color: root.satisfied && root.st.wait ? Theme.good : Theme.accent;
+        animate border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    }
+
+    card := Card {
+        width: min(400px, root.width - 32px);
+        height: lay.preferred-height;
+        // below the target when it fits, otherwise above; centred without a target
+        x: root.target ? clamp(root.hx + root.hw / 2 - self.width / 2, 16px, root.width - self.width - 16px) : (root.width - self.width) / 2;
+        y: !root.target ? (root.height - self.height) / 2
+            : root.hy + root.hh + 14px + self.height < root.height - 16px ? root.hy + root.hh + 14px
+            : max(16px, root.hy - self.height - 14px);
+        animate x, y { duration: Motion.t-move; easing: Motion.smooth; }
+        border-color: root.satisfied && root.st.wait ? Theme.good.transparentize(40%) : Theme.card-border;
+        lay := VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Muted { text: (root.index + 1) + " / " + root.count; font-size: 12px; }
+            Label { text: root.st.title; font-size: 18px; font-weight: 800; wrap: word-wrap; }
+            Muted { text: root.st.text; wrap: word-wrap; font-size: 13.5px; }
+            if root.st.wait && root.satisfied: Label { text: root.st.done-text; color: Theme.good; font-weight: 700; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 6px;
+                Button { text: L.t("Přeskočit", "Skip"); small: true; clicked => { root.skip(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.index > 0: Button { text: L.t("Zpět", "Back"); small: true; clicked => { root.back(); } }
+                Button {
+                    text: root.st.next != "" ? root.st.next : L.t("Další", "Next");
+                    small: true;
+                    primary: true;
+                    enabled: !root.st.wait || root.satisfied;
+                    clicked => { root.next(); }
+                }
+            }
+        }
+    }
+}

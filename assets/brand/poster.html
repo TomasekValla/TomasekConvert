@@ -1,0 +1,173 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TomasekConvert 3 - out now</title>
+<style>
+  :root {
+    --blue: #0EA5E9; --purple: #A855F7; --yellow: #FBBF24;
+    --font: 'Segoe UI Variable Display', 'Segoe UI', 'SF Pro Display', -apple-system, Inter, Roboto, sans-serif;
+  }
+  html, body { margin: 0; padding: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; font-family: var(--font); color: #fff; }
+
+  /* the app's look: accent gradient, fine diagonal lines, soft colour glows */
+  .bg { position: absolute; inset: 0;
+        background:
+          radial-gradient(900px 600px at 8% 0%, rgba(14,165,233,.30), transparent 60%),
+          radial-gradient(800px 700px at 100% 100%, rgba(251,191,36,.20), transparent 60%),
+          radial-gradient(1100px 800px at 62% 38%, rgba(168,85,247,.38), transparent 65%),
+          linear-gradient(160deg, #2C1A49 0%, #1A1228 48%, #100D16 100%); }
+  .lines { position: absolute; inset: 0;
+           background: repeating-linear-gradient(135deg, rgba(255,255,255,.035) 0 1px, transparent 1px 26px); }
+
+  /* ---------------- text column ---------------- */
+  .copy { position: absolute; left: 120px; top: 176px; width: 700px; }
+  .brand { display: flex; align-items: center; gap: 22px; }
+  .brand img { height: 92px; }
+  .badge { display: inline-flex; align-items: center; padding: 14px 24px; border-radius: 999px;
+           background: linear-gradient(90deg, var(--blue), var(--purple) 55%, var(--yellow));
+           box-shadow: 0 10px 30px rgba(168,85,247,.45); color: #fff; }
+  h1 { margin: 40px 0 0; font-size: 86px; line-height: 1; letter-spacing: -2.5px; font-weight: 400; white-space: nowrap; }
+  h1 b { font-weight: 800; }
+  h1 .three { font-weight: 800; background: linear-gradient(90deg, var(--blue), var(--purple) 50%, var(--yellow));
+              -webkit-background-clip: text; background-clip: text; color: transparent; padding-left: 10px; }
+  .out { margin-top: 22px; font-size: 40px; font-weight: 700; letter-spacing: -0.5px; color: #F3EEFF; }
+  .tag { margin-top: 44px; font-size: 33px; line-height: 1.45; color: #DCD3EE; font-weight: 400; }
+  .tag strong { color: #fff; font-weight: 700; }
+  .tag .os { display: inline-block; margin-top: 6px; font-weight: 700;
+             background: linear-gradient(90deg, var(--blue), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tag .win { display: block; margin-top: 18px; color: #fff; font-weight: 600; }
+
+  .gh { position: absolute; left: 48px; bottom: 40px; display: flex; align-items: center; gap: 20px; }
+  .gh svg.mark { width: 44px; height: 44px; fill: #fff; }
+
+  /* ---------------- monitor: thin bezels, slim stand ---------------- */
+  .monitor { position: absolute; left: 950px; top: 130px; width: 900px; }
+  .monitor .frame { background: #0A0A0D; border-radius: 16px; padding: 9px 9px 12px; box-shadow: 0 40px 90px rgba(0,0,0,.55), inset 0 0 0 1px #2A2733; }
+  .monitor .screen { height: 512px; border-radius: 6px; overflow: hidden; position: relative; }
+  .monitor .neck { width: 110px; height: 118px; margin: 0 auto; background: linear-gradient(90deg, #26232C, #3A3644 50%, #23202A); }
+  .monitor .base { width: 330px; height: 18px; margin: 0 auto; border-radius: 10px 10px 4px 4px;
+                   background: linear-gradient(180deg, #45404F, #25222B); box-shadow: 0 18px 30px rgba(0,0,0,.5); }
+
+  /* ---------------- laptop with a notch ---------------- */
+  .laptop { position: absolute; left: 820px; top: 540px; width: 600px; z-index: 5; }
+  .laptop .lid { margin: 0 34px; background: #0A0A0D; border-radius: 20px 20px 4px 4px; padding: 10px 10px 14px;
+                 box-shadow: 0 30px 70px rgba(0,0,0,.6), inset 0 0 0 1px #34303D; position: relative; }
+  .laptop .screen { height: 344px; border-radius: 10px 10px 2px 2px; overflow: hidden; position: relative; background: #15111F; isolation: isolate; }
+  .laptop .notch { position: absolute; left: 50%; top: 10px; width: 96px; height: 15px; margin-left: -48px; background: #0A0A0D;
+                   border-radius: 0 0 9px 9px; z-index: 3; }
+  .laptop .deck { height: 20px; border-radius: 3px 3px 14px 14px; position: relative;
+                  background: linear-gradient(180deg, #DAD8DF 0%, #B7B4BE 55%, #8F8C97 100%); box-shadow: 0 26px 40px rgba(0,0,0,.55); }
+  .laptop .deck::after { content: ''; position: absolute; left: 50%; top: 0; width: 120px; margin-left: -60px; height: 7px;
+                         background: linear-gradient(180deg, #9C99A4, #C9C6D0); border-radius: 0 0 8px 8px; }
+
+  /* what both screens show: the app's dark accent background and the TC3 branding */
+  .wall { position: absolute; inset: 0;
+          background:
+            radial-gradient(70% 70% at 15% 10%, rgba(14,165,233,.22), transparent 60%),
+            radial-gradient(70% 70% at 90% 95%, rgba(251,191,36,.16), transparent 60%),
+            radial-gradient(80% 80% at 55% 45%, rgba(168,85,247,.35), transparent 70%),
+            linear-gradient(160deg, #2A1946, #15111F 70%); }
+  .wall::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.03) 0 1px, transparent 1px 18px); }
+  .wall-mac { background:
+            radial-gradient(75% 80% at 50% 45%, rgba(168,85,247,.38), transparent 70%),
+            radial-gradient(60% 60% at 95% 100%, rgba(251,191,36,.14), transparent 60%),
+            linear-gradient(170deg, #241640, #131019 75%); }
+  .glare { position: absolute; inset: 0; background: linear-gradient(120deg, rgba(255,255,255,.07) 0%, transparent 35%); z-index: 2; pointer-events: none; }
+  .monitor .content { position: absolute; inset: 0; padding-bottom: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1; }
+  .monitor .content img { width: 440px; }
+  .monitor .chips { position: absolute; top: 440px; right: 168px; display: flex; gap: 12px; white-space: nowrap; z-index: 1; }
+  .chip { font-size: 16px; font-weight: 700; padding: 9px 18px; border-radius: 999px; background: rgba(255,255,255,.08);
+          border: 1px solid rgba(255,255,255,.14); color: #EDE6FA; }
+  .laptop .content { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1; }
+  .laptop .content img { width: 330px; }
+</style>
+</head>
+<body>
+  <div class="bg"></div><div class="lines"></div>
+
+  <div class="copy">
+    <div class="brand"><img src="mark-tight.svg" alt=""><span class="badge"><svg id="badge-pixel"></svg></span></div>
+    <h1><b>Tomasek</b>Convert<span class="three">3</span></h1>
+    <div class="tag">
+      <strong>Convert anything. Locally.</strong><br>
+      With no barriers. Smarter than before.<br>
+      <span class="os">Open source.</span>
+      <span class="win">The tool winners use is waiting for you.</span>
+    </div>
+  </div>
+
+  <div class="gh">
+    <!-- GitHub mark (Octicons, MIT) -->
+    <svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    <svg id="pixel" height="40"></svg>
+  </div>
+
+  <div class="monitor">
+    <div class="frame"><div class="screen"><div class="wall"></div>
+      <div class="content"><img src="logo-stacked-dark.svg" alt="">
+      </div>
+      <div class="chips"><span class="chip">Archives</span><span class="chip">Documents</span><span class="chip">Audio</span><span class="chip">Images</span><span class="chip">Videos</span><span class="chip">PDFs</span></div>
+      <div class="glare"></div></div></div>
+    <div class="neck"></div><div class="base"></div>
+  </div>
+
+  <div class="laptop">
+    <div class="lid"><div class="notch"></div><div class="screen"><div class="wall wall-mac"></div>
+      <div class="content"><img src="logo-stacked-dark.svg" alt=""></div><div class="glare"></div></div></div>
+    <div class="deck"></div>
+  </div>
+
+<script>
+// A small 8-bit pixel font (5x7, row 7 = descender), drawn as squares: no font file, looks the same everywhere.
+const G = {
+  'T': ['#####','..#..','..#..','..#..','..#..','..#..','..#..','.....'],
+  'O': ['.###.','#...#','#...#','#...#','#...#','#...#','.###.','.....'],
+  'U': ['#...#','#...#','#...#','#...#','#...#','#...#','.###.','.....'],
+  'N': ['#...#','##..#','#.#.#','#.#.#','#..##','#...#','#...#','.....'],
+  'W': ['#...#','#...#','#...#','#.#.#','#.#.#','##.##','#...#','.....'],
+  'V': ['#...#','#...#','#...#','.#.#.','.#.#.','..#..','..#..','.....'],
+  'C': ['.###.','#...#','#....','#....','#....','#...#','.###.','.....'],
+  'a': ['.....','.....','.###.','....#','.####','#...#','.####','.....'],
+  'b': ['#....','#....','####.','#...#','#...#','#...#','####.','.....'],
+  'c': ['.....','.....','.####','#....','#....','#....','.####','.....'],
+  'e': ['.....','.....','.###.','#...#','#####','#....','.####','.....'],
+  'g': ['.....','.....','.####','#...#','#...#','.####','....#','.###.'],
+  'h': ['#....','#....','####.','#...#','#...#','#...#','#...#','.....'],
+  'i': ['..#..','.....','.##..','..#..','..#..','..#..','.###.','.....'],
+  'k': ['#....','#....','#..#.','#.#..','##...','#.#..','#..#.','.....'],
+  'l': ['.##..','..#..','..#..','..#..','..#..','..#..','..##.','.....'],
+  'm': ['.....','.....','##.#.','#.#.#','#.#.#','#.#.#','#.#.#','.....'],
+  'n': ['.....','.....','####.','#...#','#...#','#...#','#...#','.....'],
+  'o': ['.....','.....','.###.','#...#','#...#','#...#','.###.','.....'],
+  'r': ['.....','.....','#.##.','##..#','#....','#....','#....','.....'],
+  's': ['.....','.....','.####','#....','.###.','....#','####.','.....'],
+  't': ['.#...','.#...','####.','.#...','.#...','.#..#','..##.','.....'],
+  'u': ['.....','.....','#...#','#...#','#...#','#..##','.##.#','.....'],
+  'v': ['.....','.....','#...#','#...#','#...#','.#.#.','..#..','.....'],
+  '.': ['.....','.....','.....','.....','.....','.##..','.##..','.....'],
+  '/': ['....#','....#','...#.','..#..','.#...','#....','#....','.....'],
+};
+function pixelText(svg, text, px, color) {
+  const ns = 'http://www.w3.org/2000/svg';
+  let x = 0;
+  for (const ch of text) {
+    const g = G[ch];
+    if (g) g.forEach((row, y) => [...row].forEach((c, i) => {
+      if (c !== '#') return;
+      const r = document.createElementNS(ns, 'rect');
+      r.setAttribute('x', (x + i) * px); r.setAttribute('y', y * px);
+      r.setAttribute('width', px); r.setAttribute('height', px); r.setAttribute('fill', color);
+      svg.appendChild(r);
+    }));
+    x += ch === ' ' ? 5 : 6;
+  }
+  svg.setAttribute('width', x * px); svg.setAttribute('height', 8 * px);
+  svg.setAttribute('viewBox', `0 0 ${x * px} ${8 * px}`);
+}
+pixelText(document.getElementById('pixel'), 'github.com/TomasekValla/TomasekConvert', 3.5, '#FFFFFF');
+pixelText(document.getElementById('badge-pixel'), 'OUT NOW', 3.4, '#FFFFFF');
+</script>
+</body>
+</html>

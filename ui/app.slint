@@ -1,0 +1,938 @@
+// TomasekConvert 3 - main window. One main screen (Convert), Tools and Settings.
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Backdrop, Card, Badge, Button, RoundButton, Chip, Label, Muted, IconText, Progress, Field } from "components.slint";
+import { SettingsPage, SettingsView, Row, Toggle } from "settings.slint";
+import { ToolsPage, ToolsView, ToolForm } from "tools.slint";
+import { Wizard } from "wizard.slint";
+import { QualityPanel, PresetTile, Preset, CustomOpts } from "quality.slint";
+import { FileList, DetailView, Inspector, ListItem, Detail, StepChip, Area, TourTargets } from "workspace.slint";
+import { StepEditor, StepPalette, EditView, StepDef } from "steps.slint";
+import { StepWheel } from "wheel.slint";
+import { TracksPanel, TrackRow } from "tracks.slint";
+import { TourOverlay, TourStep } from "tour.slint";
+import "fonts/Phosphor.ttf";
+
+export { Theme, L, Preset, CustomOpts, ListItem, Detail, StepChip, EditView, StepDef, TrackRow, SettingsView, ToolsView, ToolForm }
+
+export struct FileRow {
+    name: string,
+    meta: string,
+    icon: string,
+    tint: color,
+    target: string,      // ".pdf"
+    target-name: string, // "PDF"
+    state: int,          // 0 ready, 1 converting, 2 done, 3 failed, 4 needs the LibreOffice add-on
+    progress: float,
+    status: string,
+    has-options: bool,   // video / audio: the options dialog applies
+    addon-note: string,  // LibreOffice add-on install progress (empty = show the button)
+}
+
+export struct FmtItem {
+    key: int,     // index in the file's target list
+    ext: string,
+    name: string,
+    group: string,
+}
+
+// ---------------------------------------------------------------- navigation
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    in property <int> count;
+    callback clicked;
+    height: 40px;
+    min-width: lay.preferred-width;
+    border-radius: 20px;
+    background: !selected && ta.has-hover ? Theme.card-hi.transparentize(50%) : transparent;
+    animate background { duration: Motion.t-fade; easing: Motion.ease; }
+    property <float> k: ta.pressed ? 0.97 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    lay := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        alignment: center;
+        IconText { text: icon; font-size: 17px; color: selected ? Theme.accent-fg : Theme.text; }
+        Label { text: root.text; font-weight: 700; font-size: 14.5px; }
+        // Wrapped so the 20 px badge is centred vertically (alone it sat at the top of the 40 px row).
+        if count > 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: max(20px, cnt.preferred-width + 10px);
+                height: 20px;
+                border-radius: 10px;
+                background: Theme.accent;
+                cnt := Text { text: count; color: Theme.on-accent; font-size: 11.5px; font-weight: 700; font-family: Theme.font; }
+            }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component NavBar inherits Rectangle {
+    in-out property <int> page;
+    in property <int> count;
+    callback toggle-theme;
+    callback help;
+    height: 60px;
+    width: lay.preferred-width;
+    border-radius: 30px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.shadow;
+    // The selection pill slides to the chosen item and stretches to its width.
+    Rectangle {
+        x: root.page == 0 ? n0.x : root.page == 1 ? n1.x : n2.x;
+        y: (parent.height - self.height) / 2;
+        width: root.page == 0 ? n0.width : root.page == 1 ? n1.width : n2.width;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.card-hi;
+        animate x { duration: Motion.t-move; easing: Motion.snappy; }
+        animate width { duration: Motion.t-move; easing: Motion.bouncy; }
+    }
+    lay := HorizontalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Rectangle {
+            width: logo.preferred-width + 32px;
+            border-radius: 20px;
+            background: Theme.accent;
+            logo := Text { text: "TOMASEK"; font-family: Theme.font; font-size: 19px; font-weight: 900; color: Theme.on-accent; }
+        }
+        n0 := NavItem { text: L.t("Převést", "Convert"); icon: Icon.arrow-right; selected: page == 0; count: count; clicked => { page = 0; } }
+        n1 := NavItem { text: L.t("Nástroje", "Tools"); icon: Icon.wrench; selected: page == 1; clicked => { page = 1; } }
+        n2 := NavItem { text: L.t("Nastavení", "Settings"); icon: Icon.gear; selected: page == 2; clicked => { page = 2; } }
+        Rectangle { width: 1px; background: Theme.card-border; }
+        RoundButton { icon: Icon.info; size: 40px; clicked => { root.help(); } }
+        RoundButton { icon: Theme.dark ? Icon.sun : Icon.moon; size: 40px; clicked => { root.toggle-theme(); } }
+    }
+}
+
+// ---------------------------------------------------------------- convert page: empty state
+
+component DropZone inherits Rectangle {
+    in property <bool> drag-hover;
+    callback browse;
+    callback browse-folder;
+    border-radius: Theme.radius-xl;
+    background: drag-hover ? Theme.accent-soft : ta.has-hover ? Theme.card-hi : Theme.card;
+    border-width: drag-hover ? 2px : 1px;
+    border-color: drag-hover || ta.has-hover ? Theme.accent : Theme.card-border;
+    property <float> k: drag-hover ? 1.01 : 1;
+    animate k { duration: Motion.t-move; easing: Motion.snappy; }
+    transform-scale: self.k * 100%;
+    drop-shadow-blur: 30px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+    animate background, border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.browse(); } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 76px;
+                height: 76px;
+                border-radius: 38px;
+                background: Theme.accent;
+                property <float> k: root.drag-hover ? 1.08 : ta.has-hover ? 1.04 : 1;
+                animate k { duration: Motion.t-move; easing: Motion.bouncy; }
+                transform-scale: self.k * 100%;
+                IconText { text: Icon.upload; font-size: 36px; color: Theme.on-accent; }
+            }
+        }
+        Label { text: drag-hover ? L.t("Pusť soubory sem", "Drop the files here") : L.t("Přetáhni soubory sem nebo klikni", "Drag files here or click"); font-size: 21px; font-weight: 800; horizontal-alignment: center; }
+        Muted { text: L.t("Klidně víc najednou – i celé složky", "Many at once is fine - whole folders too"); font-size: 14px; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            Button { text: L.t("Vybrat složku", "Choose a folder"); icon: Icon.folder-open; small: true; clicked => { root.browse-folder(); } }
+        }
+    }
+}
+
+component Hero inherits VerticalLayout {
+    alignment: center;
+    spacing: 6px;
+    Text { text: L.t("Převeď", "Convert"); font-family: Theme.font; font-size: 64px; font-weight: 900; color: Theme.text; }
+    Text { text: L.t("cokoliv.", "anything."); font-family: Theme.font; font-size: 64px; font-weight: 900; color: Theme.accent-fg; }
+    Rectangle { height: 10px; }
+    Text {
+        text: L.t("Video, audio, obrázky, dokumenty, PDF, prezentace i tabulky. Všechno na tvém počítači – bez nahrávání a bez limitů.", "Video, audio, images, documents, PDFs, presentations and spreadsheets. All on your computer - no uploads, no limits.");
+        font-family: Theme.font;
+        font-size: 17px;
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+}
+
+// ---------------------------------------------------------------- convert page: file list
+
+component TargetPill inherits Rectangle {
+    in property <string> ext;
+    in property <string> name;
+    callback clicked;
+    height: 38px;
+    width: max(150px, lay.preferred-width);
+    border-radius: 19px;
+    background: ta.pressed ? Theme.accent-soft.darker(10%) : ta.has-hover ? Theme.accent-soft : Theme.card-hi;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.accent : Theme.card-border;
+    drop-shadow-color: Theme.accent.transparentize(70%);
+    drop-shadow-blur: ta.has-hover && !ta.pressed ? 8px : 0px;
+    drop-shadow-offset-y: ta.has-hover && !ta.pressed ? 3px : 0px;
+    animate background, border-color { duration: Motion.t-hover; easing: Motion.ease; }
+    animate drop-shadow-blur, drop-shadow-offset-y { duration: Motion.t-move; easing: Motion.snappy; }
+    property <float> k: ta.pressed ? 0.97 : ta.has-hover ? 1.02 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    lay := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 8px;
+        Label { text: ext; font-weight: 800; color: Theme.accent-fg; }
+        Muted { text: name; horizontal-stretch: 1; overflow: elide; }
+        IconText { text: Icon.caret-down; font-size: 14px; color: Theme.muted; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Toolbar inherits Card {
+    in property <string> all-target;
+    in property <bool> running;
+    callback stop-all;
+    callback choose-folder;
+    in property <string> out-folder;
+    callback add-files;
+    callback convert-all;
+    callback pick-all;
+    height: 68px;
+    HorizontalLayout {
+        padding: 14px;
+        padding-left: 16px;
+        spacing: 10px;
+        Button { text: root.running ? L.t("Zastavit vše", "Stop all") : L.t("Převést vše", "Convert all"); icon: root.running ? Icon.stop : Icon.play; primary: true; clicked => { if root.running { root.stop-all(); } else { root.convert-all(); } } }
+        Button { text: L.t("Přidat", "Add"); icon: Icon.plus; clicked => { root.add-files(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Muted { text: L.t("Vše na:", "All to:"); }
+        TargetPill { ext: all-target; name: all-target == "" ? L.t("Vybrat formát", "Pick a format") : L.t("pro všechny", "for all"); clicked => { root.pick-all(); } }
+        Rectangle { width: 8px; }
+        Muted { text: L.t("Uložit do:", "Save to:"); }
+        Rectangle {
+            height: 38px;
+            width: fl.preferred-width;
+            border-radius: 19px;
+            background: Theme.card-hi;
+            border-width: 1px;
+            border-color: fta.has-hover ? Theme.accent : Theme.card-border;
+            property <float> k: fta.pressed ? 0.97 : fta.has-hover ? 1.02 : 1;
+            animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+            animate border-color { duration: Motion.t-hover; easing: Motion.ease; }
+            transform-scale: self.k * 100%;
+            fta := TouchArea { mouse-cursor: pointer; clicked => { root.choose-folder(); } }
+            fl := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 8px;
+                IconText { text: Icon.folder; font-size: 16px; color: Theme.accent-fg; }
+                Label { text: out-folder; font-weight: 700; font-size: 13.5px; }
+                IconText { text: Icon.caret-down; font-size: 14px; color: Theme.muted; }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- format picker (modal)
+
+component FormatPicker inherits Rectangle {
+    in property <string> title;
+    in property <[FmtItem]> items;
+    in property <string> current;
+    in-out property <string> query;
+    callback pick(int);
+    callback close;
+    property <bool> shown;
+    // Typing goes straight into the search (not to the window's shortcuts: Q opened the wheel under the picker).
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; fq.focus(); } }
+    TouchArea { clicked => { root.close(); } }
+    Rectangle { background: Theme.scrim; opacity: root.shown ? 1 : 0; animate opacity { duration: Motion.t-fade; easing: Motion.ease; } }
+    Card {
+        x: (parent.width - self.width) / 2;
+        y: root.shown ? 90px : 104px;
+        opacity: root.shown ? 1 : 0;
+        property <float> k: root.shown ? 1 : 0.97;
+        transform-scale: self.k * 100%;
+        animate y, k { duration: Motion.t-move; easing: Motion.smooth; }
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        width: 520px;
+        height: min(parent.height - 140px, 600px);
+        TouchArea { } // clicks inside do not close
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            HorizontalLayout {
+                Label { text: title; font-size: 18px; font-weight: 800; horizontal-stretch: 1; overflow: elide; }
+                RoundButton { icon: Icon.close; clicked => { root.close(); } }
+            }
+            Rectangle {
+                height: 42px;
+                border-radius: 21px;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: Theme.card-border;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    spacing: 10px;
+                    IconText { text: Icon.search; font-size: 17px; color: Theme.muted; width: 20px; }
+                    fq := TextInput {
+                        text <=> root.query;
+                        font-family: Theme.font;
+                        font-size: 14.5px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        key-pressed(e) => {
+                            if e.text == Key.Escape { root.close(); return accept; }
+                            return reject;
+                        }
+                    }
+                }
+                if root.query == "": Muted {
+                    x: 44px;
+                    text: L.t("Hledat formát (např. mp4, pdf, word)", "Search formats (e.g. mp4, pdf, word)");
+                }
+            }
+            ScrollView {
+                VerticalLayout {
+                    spacing: 4px;
+                    for it[i] in root.items: VerticalLayout {
+                        if i == 0 || it.group != root.items[i - 1].group: Muted {
+                            text: it.group;
+                            font-size: 12px;
+                            font-weight: 700;
+                            height: 30px;
+                            vertical-alignment: bottom;
+                        }
+                        Rectangle {
+                            height: 44px;
+                            border-radius: Theme.radius-s;
+                            background: it.ext == root.current ? Theme.accent-soft : rta.pressed ? Theme.card-hi.darker(8%) : rta.has-hover ? Theme.card-hi : transparent;
+                            animate background { duration: Motion.t-hover; easing: Motion.ease; }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 12px;
+                                Label { text: it.ext; width: 70px; font-weight: 800; color: Theme.accent-fg; }
+                                Label { text: it.name; horizontal-stretch: 1; }
+                                if it.ext == root.current: IconText { text: Icon.check; color: Theme.accent-fg; font-size: 16px; }
+                            }
+                            rta := TouchArea { mouse-cursor: pointer; clicked => { root.pick(it.key); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- options dialog (2x2 preset tiles)
+
+component OptionsDialog inherits Rectangle {
+    in property <string> title;
+    in property <[Preset]> presets;
+    in-out property <int> preset;
+    in-out property <string> fit-mb: "10";
+    in-out property <bool> custom;
+    in-out property <int> device; // 0 GPU, 1 CPU
+    in-out property <int> codec;  // 0 H.265, 1 H.264, 2 AV1
+    in-out property <CustomOpts> c;
+    in property <bool> video: true; // the target is a video (else only the audio rows)
+    in-out property <bool> adv; // the Advanced part of the custom panel is open
+    callback close;
+    callback apply(bool); // true = for all videos
+    callback changed;     // recompute the estimates
+    changed c => { root.changed(); }
+    changed preset => { root.changed(); }
+    changed fit-mb => { root.changed(); }
+    changed device => { root.changed(); }
+    changed codec => { root.changed(); }
+    property <bool> shown;
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; } }
+    TouchArea { clicked => { root.close(); } }
+    Rectangle { background: Theme.scrim; opacity: root.shown ? 1 : 0; animate opacity { duration: Motion.t-fade; easing: Motion.ease; } }
+    Card {
+        x: (parent.width - self.width) / 2;
+        y: max(40px, (parent.height - self.height) / 2) + (root.shown ? 0px : 14px);
+        opacity: root.shown ? 1 : 0;
+        property <float> k: root.shown ? 1 : 0.97;
+        transform-scale: self.k * 100%;
+        animate y, k { duration: Motion.t-move; easing: Motion.smooth; }
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        width: root.preset == 4 ? min(parent.width - 60px, 780px) : 600px;
+        height: min(lay.preferred-height, parent.height - 60px);
+        animate width { duration: Motion.t-move; easing: Motion.smooth; }
+        TouchArea { }
+        lay := VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            HorizontalLayout {
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Label { text: L.t("Možnosti", "Options"); font-size: 22px; font-weight: 800; }
+                    Muted { text: title; overflow: elide; }
+                }
+                RoundButton { icon: Icon.close; clicked => { root.close(); } }
+            }
+            QualityPanel {
+                vertical-stretch: 1;
+                presets: root.presets;
+                preset <=> root.preset;
+                fit-mb <=> root.fit-mb;
+                device <=> root.device;
+                codec <=> root.codec;
+                c <=> root.c;
+                video: root.video;
+                adv <=> root.adv;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                Button { text: L.t("Použít pro všechna videa", "Use for all videos"); small: true; clicked => { root.apply(true); } }
+                Button { text: L.t("Hotovo", "Done"); primary: true; small: true; clicked => { root.apply(false); } }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- window
+
+export component MainWindow inherits Window {
+    in property <string> window-title: "TomasekConvert";
+    title: root.window-title;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 860px;
+    min-height: 600px;
+    default-font-family: Theme.font;
+    background: Theme.bg-bottom;
+
+    in-out property <int> page: 0;
+    in property <[FileRow]> files;
+    in property <bool> drag-hover;
+    in property <string> out-folder: "Stažené soubory";
+    in property <string> all-target: ".pdf";
+    in property <string> footer;
+    in-out property <int> picker-row: -1; // -1 closed, -2 = "all files"
+    in property <string> picker-title;
+    in property <[FmtItem]> picker-items;
+    in property <string> picker-current;
+    in-out property <string> picker-query;
+    in-out property <int> drawer-row: -1;
+    in property <string> drawer-title;
+    in property <[Preset]> presets;
+    in-out property <int> preset: 0;
+    in-out property <string> fit-mb: "10";
+    in property <bool> running;
+    in property <bool> ready: true;
+    in property <string> boot-note;
+
+    in property <SettingsView> settings-view;
+    in property <[color]> palette;
+    callback setting(string, string); // settings page: key, value
+
+    in property <ToolsView> tools-view;
+    // Workspace: the file list, the selected file, the inspector.
+    in property <[ListItem]> list;
+    in-out property <int> selected: 0;
+    in property <Detail> detail;
+    in-out property <int> insp-tab: 0;   // 0 quality, 1 tracks, 2 step
+    in property <string> step-key;       // the step open in the inspector
+    in property <string> step-title;
+    in property <bool> has-tracks;
+    in-out property <bool> insp-open;    // narrow windows: the inspector drawer is out
+    in-out property <bool> opt-adv;
+    property <bool> wide: root.width >= 1500px; // room for the inspector as its own column
+    callback select(int);
+    callback set-mode(int);
+    callback add-step;
+    callback edit-step(string);
+    callback remove-step(string);
+    callback accept-suggestion(string);
+    callback dismiss-suggestion;
+    callback quality-changed;            // a value in the inspector changed: applies to the selected file at once
+    // Steps: the values of the selected file, the editor, the palette.
+    in-out property <EditView> edit-view;
+    callback edit-changed;
+    changed edit-view => { root.edit-changed(); }
+    callback pick-step-file(string);
+    in-out property <bool> palette-open;
+    in property <[StepDef]> palette-steps;
+    in-out property <string> palette-query;
+    changed palette-query => { root.filter-steps(root.palette-query); }
+    callback filter-steps(string);
+    callback palette-pick(string);
+    // The step wheel.
+    in-out property <bool> wheel-open;
+    in-out property <length> wheel-x;
+    in-out property <length> wheel-y;
+    in-out property <int> wheel-level;
+    in property <[StepDef]> wheel-items;
+    in property <string> wheel-last;
+    callback wheel-family(int);
+    // The track table.
+    in property <[TrackRow]> track-rows;
+    callback track-keep(int, bool);
+    callback track-default(int);
+    callback track-lang(int, string);
+    callback track-title(int, string);
+    callback tracks-quick(string);
+    callback apply-to-all;
+    callback save-recipe;
+    // First-run tour: -1 off, else the step.
+    in-out property <int> tour-step: -1;
+    in-out property <bool> tour-wheel-seen;
+    in-out property <TourTargets> tt;
+    in-out property <Area> list-box;
+    property <int> tour-base;
+    callback tour-done;
+    changed tour-step => { if root.tour-step == 4 { root.tour-base = root.detail.steps.length; } }
+    property <bool> tour-ok: root.files.length == 0 || (root.tour-step == 4 ? root.detail.steps.length > root.tour-base : root.tour-step == 5 ? root.tour-wheel-seen : true);
+    property <TourStep> tour-cur:
+        root.tour-step == 0 ? { title: L.t("Krátká prohlídka", "A quick tour"), text: L.t("Asi minuta. Kdykoliv ji přeskoč – otazník nahoře ji pustí znovu.", "About a minute. Skip it any time - the question mark at the top brings it back."), next: L.t("Začít", "Start") }
+        : root.tour-step == 1 ? { title: L.t("Tvoje soubory", "Your files"), text: L.t("Přetáhni další kamkoliv do okna – i celé složky. Klikni na soubor a uprostřed uvidíš, co v něm je.", "Drop more anywhere on the window - whole folders too. Click a file to see what is inside in the middle."), x: root.list-box.x, y: root.list-box.y, w: root.list-box.w, h: root.list-box.h }
+        : root.tour-step == 2 ? { title: L.t("Na co a jak", "To what, and how"), text: L.t("Formát vybereš tady (piš a hledej). Kopírovat = bez ztráty a za vteřiny, když to jde. Převést = nová kvalita, kodek, velikost.", "Pick the format here (type to search). Copy = lossless and in seconds when possible. Convert = new quality, codec, size."), x: root.tt.out.x, y: root.tt.out.y, w: root.tt.out.w, h: root.tt.out.h }
+        : root.tour-step == 3 ? { title: L.t("Zelená a fialová", "Green and purple"), text: L.t("Tady uvidíš, co se stane: zelený štítek = bez ztráty, fialový = převod. Tlačítko Příkaz FFmpeg ukáže přesně, co poběží.", "This shows what will happen: green = lossless, purple = re-encode. FFmpeg command shows exactly what runs."), x: root.tt.sum.x, y: root.tt.sum.y, w: root.tt.sum.w, h: root.tt.sum.h }
+        : root.tour-step == 4 ? { title: L.t("Kroky", "Steps"), text: L.t("Hlasitost, střih, otočení, ořez, titulky, stopy… Přidej si teď jeden – tlačítkem Krok nebo Ctrl+K.", "Volume, trim, rotate, crop, subtitles, tracks… Add one now - with Step or Ctrl+K."), x: root.tt.steps.x, y: root.tt.steps.y, w: root.tt.steps.w, h: root.tt.steps.h, wait: true, done-text: L.t("Paráda! Krok se dá kliknutím upravit, křížkem odebrat.", "Nice! Click a step to adjust it, the x removes it.") }
+        : root.tour-step == 5 ? { title: L.t("Kolečko", "The wheel"), text: L.t("Rychlejší cesta: pravé tlačítko na volném místě, podržené Q nebo tohle tlačítko. Nejdřív skupina, pak operace. Zkus ho otevřít.", "The fast way: right-click on free space, hold Q, or this button. First a family, then the operation. Try opening it."), x: root.tt.wheel.x, y: root.tt.wheel.y, w: root.tt.wheel.w, h: root.tt.wheel.h, wait: true, done-text: L.t("Přesně tak. Esc ho zavře, Backspace jde o úroveň výš.", "That's it. Esc closes it, Backspace goes up a level.") }
+        : root.tour-step == 6 ? { title: L.t("Pravý panel", "The right panel"), text: root.wide ? L.t("Kvalita a kodek, stopy souboru a právě upravovaný krok. Všechno platí hned, žádné Použít.", "Quality and codec, the file's tracks and the step you are editing. Everything applies at once, no Apply.") : L.t("Na užším okně se vysouvá zprava: po kliknutí na krok nebo na Kvalitu. Kvalita, stopy a úpravy kroku platí hned.", "On a narrow window it slides in from the right when you click a step or Quality. Quality, tracks and step values apply at once."), x: root.wide ? root.width - 22px - clamp(400px, root.width * 0.3, 560px) : 0px, y: root.list-box.y, w: root.wide ? clamp(400px, root.width * 0.3, 560px) : 0px, h: root.list-box.h }
+        : { title: L.t("A jedem", "Off you go"), text: L.t("Převést převede vybraný soubor, Převést vše nahoře celý seznam. Uložený recept najdeš v paletě. Hodně štěstí!", "Convert does the selected file, Convert all at the top the whole list. Saved recipes are in the palette. Have fun!"), next: L.t("Hotovo", "Done") };
+    callback remove-recipe(string);
+    in-out property <bool> show-command;
+    callback wheel-repeat;
+    function open-wheel(x: length, y: length) {
+        if root.page == 0 && root.files.length > 0 && !root.palette-open && root.picker-row == -1 && root.drawer-row == -1 && root.wizard-step < 0 {
+            root.tour-wheel-seen = true;
+            root.wheel-x = x;
+            root.wheel-y = y;
+            root.wheel-level = 0;
+            root.wheel-open = true;
+        }
+    }
+    changed preset => { root.quality-changed(); }
+    changed fit-mb => { root.quality-changed(); }
+    changed opt-device => { root.quality-changed(); }
+    changed opt-codec => { root.quality-changed(); }
+    changed opt-custom => { root.quality-changed(); }
+    // First-run wizard: -1 = not shown, 0..3 = the step.
+    in-out property <int> wizard-step: -1;
+    callback wizard-done;
+    // Batch summary under the toolbar ("3 done · 1 running · saved 412 MB") and "Clear finished".
+    in property <string> summary;
+    // A file or folder an action just made ("Show in folder" next to the summary).
+    in property <string> summary-path;
+    callback reveal-summary;
+    // A background action (stills, join, archive test) is running: Stop next to its message.
+    in property <bool> bg-running;
+    // A downloaded update ("3.0.1"): a bar with Restart and update.
+    in property <string> update-ready;
+    callback apply-update;
+    callback stop-bg;
+    in property <string> step-note;
+    callback tour-later;
+    in property <bool> has-done;
+    callback clear-done;
+    callback tool-pick(int);
+    callback tool-add;
+    callback tool-remove(int);
+    callback tool-move(int, int);
+    callback tool-clear;
+    callback tool-run(ToolForm);
+    callback tool-open;
+    callback tool-reveal;
+    callback tool-cancel;
+
+    callback browse;
+    callback browse-folder;
+    callback toggle-theme;
+    callback open-picker(int);
+    callback pick-format(int, int); // row (-2 = all files), key
+    callback open-options(int);
+    callback remove(int);
+    callback convert-all;
+    callback install-addon(int);
+    callback cancel(int);
+    callback open(int);
+    callback reveal(int);
+    callback retry(int);
+    callback convert-one(int);
+    callback stop-all;
+    callback choose-folder;
+    callback filter-picker(string);
+    in-out property <int> opt-device: 0;
+    in-out property <int> opt-codec: 0;
+    in-out property <CustomOpts> opt-custom;
+    in property <bool> opt-video: true;
+    callback apply-options(int, int, string, int, int, bool); // row, preset, fit MB, device, codec, for all videos
+    callback options-changed(int, int, string, int, int);    // row, preset, fit MB, device, codec
+
+    changed picker-query => { root.filter-picker(root.picker-query); }
+    // A closed dialog may have held the keyboard focus (search box, size field): give it back to the shortcuts.
+    changed picker-row => { if root.picker-row == -1 { keys.focus(); } }
+    changed palette-open => { if !root.palette-open { keys.focus(); } }
+    changed wheel-open => { if !root.wheel-open { keys.focus(); } }
+    changed drawer-row => { if root.drawer-row == -1 { keys.focus(); } }
+
+    Backdrop { }
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                if root.tour-step >= 0 { root.tour-step = -1; root.tour-done(); return accept; }
+                if root.palette-open { root.palette-open = false; return accept; }
+                if root.picker-row != -1 { root.picker-row = -1; return accept; }
+                if root.drawer-row >= 0 { root.drawer-row = -1; return accept; }
+                return reject;
+            }
+            if (e.text == "q" || e.text == "Q") && !e.modifiers.control && !e.modifiers.alt {
+                root.open-wheel(catcher.has-hover ? catcher.mouse-x : root.width / 2, catcher.has-hover ? catcher.mouse-y : root.height / 2);
+                return accept;
+            }
+            if e.modifiers.control && (e.text == "k" || e.text == "K") && root.page == 0 && root.files.length > 0 {
+                root.add-step();
+                return accept;
+            }
+            if e.modifiers.control && (e.text == "o" || e.text == "O") {
+                if root.page == 1 { root.tool-add(); } else if root.page == 0 { root.browse(); }
+                return accept;
+            }
+            if e.modifiers.control && (e.text == Key.Return) && root.page == 0 && root.files.length > 0 && !root.running {
+                root.convert-all();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    catcher := TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right { root.open-wheel(self.mouse-x, self.mouse-y); }
+        }
+    }
+
+    // Placed explicitly, so the column widths may follow the window width without a layout loop.
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding: 22px;
+        padding-top: 18px;
+        spacing: 22px;
+        HorizontalLayout {
+            alignment: center;
+            NavBar {
+                page <=> root.page;
+                count: root.files.length;
+                toggle-theme => { root.toggle-theme(); }
+                help => { root.page = 0; root.tour-wheel-seen = false; if root.files.length == 0 { root.tour-later(); } else { root.tour-step = 0; } }
+            }
+        }
+
+        if root.page == 0 && root.files.length == 0: HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 30px;
+            spacing: 48px;
+            Hero { width: 46%; }
+            DropZone {
+                horizontal-stretch: 1;
+                drag-hover: root.drag-hover;
+                browse => { root.browse(); }
+                browse-folder => { root.browse-folder(); }
+            }
+        }
+
+        if root.page == 0 && root.files.length > 0: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Toolbar {
+                all-target: root.all-target;
+                out-folder: root.out-folder;
+                running: root.running;
+                stop-all => { root.stop-all(); }
+                choose-folder => { root.choose-folder(); }
+                add-files => { root.browse(); }
+                convert-all => { root.convert-all(); }
+                pick-all => { root.open-picker(-2); }
+            }
+            if root.update-ready != "": HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 6px;
+                spacing: 10px;
+                height: 34px;
+                Label { text: L.t("Nová verze ", "New version ") + root.update-ready + L.t(" je stažená. Nainstaluje se sama, až bude appka v oznamovací oblasti, nebo hned:", " is downloaded. It installs by itself when the app sits in the notification area, or now:"); color: Theme.accent-fg; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Button { text: L.t("Restartovat a aktualizovat", "Restart and update"); icon: Icon.download; primary: true; small: true; clicked => { root.apply-update(); } }
+            }
+            if root.summary != "": HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 6px;
+                spacing: 10px;
+                height: 32px;
+                Muted { text: root.summary; horizontal-stretch: 1; overflow: elide; }
+                if root.bg-running: Button { text: L.t("Zastavit", "Stop"); icon: Icon.close; small: true; clicked => { root.stop-bg(); } }
+                if root.summary-path != "": Button { text: L.t("Ve složce", "Show in folder"); icon: Icon.folder; small: true; clicked => { root.reveal-summary(); } }
+                if root.has-done: Button { text: L.t("Vyčistit hotové", "Clear finished"); icon: Icon.check; small: true; clicked => { root.clear-done(); } }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 14px;
+                flist := FileList {
+                    width: clamp(260px, root.width * 0.2, 360px);
+                    rows: root.list;
+                    selected <=> root.selected;
+                    add => { root.browse(); }
+                    remove(i) => { root.remove(i); }
+                    picked(i) => { root.select(i); }
+                    moved(b) => { root.list-box = b; }
+                }
+                dv := DetailView {
+                    horizontal-stretch: 1;
+                    d: root.detail;
+                    step-key: root.step-key;
+                    running: root.running;
+                    inspector-hidden: !root.wide;
+                    pick-target => { root.open-picker(root.selected); }
+                    set-mode(m) => { root.set-mode(m); }
+                    add-step => { root.add-step(); }
+                    open-wheel(x, y) => { root.open-wheel(x, y); }
+                    edit-step(k) => { root.edit-step(k); root.insp-open = true; }
+                    remove-step(k) => { root.remove-step(k); }
+                    accept-suggestion(k) => { root.accept-suggestion(k); }
+                    dismiss-suggestion => { root.dismiss-suggestion(); }
+                    convert => { root.convert-one(root.selected); }
+                    cancel => { root.cancel(root.selected); }
+                    open => { root.open(root.selected); }
+                    reveal => { root.reveal(root.selected); }
+                    show-quality => { root.insp-tab = 0; root.insp-open = true; }
+                    apply-to-all => { root.apply-to-all(); }
+                    targets-moved(t) => { root.tt = t; }
+                    save-recipe => { root.save-recipe(); }
+                    show-command <=> root.show-command;
+                }
+                if root.wide: Inspector {
+                    width: clamp(400px, root.width * 0.3, 560px);
+                    tab <=> root.insp-tab;
+                    step-title: root.step-title;
+                    has-tracks: root.has-tracks;
+                    if root.insp-tab == 0: QualityPanel {
+                        vertical-stretch: 1;
+                        presets: root.presets;
+                        preset <=> root.preset;
+                        fit-mb <=> root.fit-mb;
+                        device <=> root.opt-device;
+                        codec <=> root.opt-codec;
+                        c <=> root.opt-custom;
+                        video: root.opt-video;
+                        adv <=> root.opt-adv;
+                        step-note: root.step-note;
+                    }
+                    if root.insp-tab == 2 && root.step-key != "": StepEditor {
+                        key: root.step-key;
+                        e <=> root.edit-view;
+                        video: root.opt-video;
+                        pick-file(k) => { root.pick-step-file(k); }
+                        remove => { root.remove-step(root.step-key); }
+                    }
+                    if root.insp-tab == 1: ScrollView {
+                        vertical-stretch: 100;
+                        TracksPanel {
+                        rows: root.track-rows;
+                        keep(i, v) => { root.track-keep(i, v); }
+                        make-default(i) => { root.track-default(i); }
+                        lang(i, v) => { root.track-lang(i, v); }
+                        title(i, v) => { root.track-title(i, v); }
+                        quick(m) => { root.tracks-quick(m); }
+                    }
+                    }
+                }
+            }
+        }
+
+        if root.page == 2: SettingsPage {
+            vertical-stretch: 1;
+            s: root.settings-view;
+            palette: root.palette;
+            setting(k, v) => { root.setting(k, v); }
+        }
+
+        if root.page == 1: ToolsPage {
+            vertical-stretch: 1;
+            v: root.tools-view;
+            pick-tool(t) => { root.tool-pick(t); }
+            add-files => { root.tool-add(); }
+            remove(i) => { root.tool-remove(i); }
+            move(i, d) => { root.tool-move(i, d); }
+            clear => { root.tool-clear(); }
+            run(f) => { root.tool-run(f); }
+            open-result => { root.tool-open(); }
+            reveal-result => { root.tool-reveal(); }
+            cancel => { root.tool-cancel(); }
+        }
+
+        Muted { text: root.ready ? root.footer : root.boot-note; font-size: 12px; horizontal-alignment: center; }
+    }
+
+    // Narrow windows: the inspector slides in from the right over the detail.
+    if !root.wide && root.page == 0 && root.files.length > 0: Rectangle {
+        visible: root.insp-open;
+        TouchArea { clicked => { root.insp-open = false; } }
+        Rectangle { background: Theme.scrim; }
+        Rectangle {
+          x: parent.width - self.width - 16px;
+          y: 16px;
+          width: min(parent.width - 32px, 480px);
+          height: parent.height - 32px;
+          TouchArea { } // clicks inside the drawer do not close it
+          Inspector {
+            overlay: true;
+            tab <=> root.insp-tab;
+            step-title: root.step-title;
+            has-tracks: root.has-tracks;
+            close => { root.insp-open = false; }
+            if root.insp-tab == 0: QualityPanel {
+                vertical-stretch: 1;
+                presets: root.presets;
+                preset <=> root.preset;
+                fit-mb <=> root.fit-mb;
+                device <=> root.opt-device;
+                codec <=> root.opt-codec;
+                c <=> root.opt-custom;
+                video: root.opt-video;
+                adv <=> root.opt-adv;
+                step-note: root.step-note;
+            }
+            if root.insp-tab == 2 && root.step-key != "": StepEditor {
+                key: root.step-key;
+                e <=> root.edit-view;
+                video: root.opt-video;
+                pick-file(k) => { root.pick-step-file(k); }
+                remove => { root.remove-step(root.step-key); }
+            }
+            if root.insp-tab == 1: ScrollView {
+                vertical-stretch: 100;
+                TracksPanel {
+                        rows: root.track-rows;
+                        keep(i, v) => { root.track-keep(i, v); }
+                        make-default(i) => { root.track-default(i); }
+                        lang(i, v) => { root.track-lang(i, v); }
+                        title(i, v) => { root.track-title(i, v); }
+                        quick(m) => { root.tracks-quick(m); }
+                    }
+            }
+          }
+        }
+    }
+
+    // Drop overlay: always present, fades in and the frame springs out to the edges while files hover.
+    Rectangle {
+        property <bool> on: root.drag-hover && (root.page != 0 || root.files.length > 0);
+        property <length> inset: self.on ? 40px : 70px;
+        visible: self.opacity > 0.01;
+        opacity: self.on ? 1 : 0;
+        animate opacity { duration: Motion.t-fade; easing: Motion.ease; }
+        animate inset { duration: Motion.t-move; easing: Motion.snappy; }
+        background: Theme.scrim;
+        Rectangle {
+            x: parent.inset;
+            y: parent.inset;
+            width: parent.width - 2 * parent.inset;
+            height: parent.height - 2 * parent.inset;
+            border-radius: Theme.radius-xl;
+            border-width: 3px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+            VerticalLayout {
+                alignment: center;
+                spacing: 10px;
+                IconText { text: Icon.upload; font-size: 56px; color: Theme.accent-fg; }
+                Label {
+                    text: root.page == 1 ? L.t("Pusť soubory – přidají se do nástroje", "Drop the files - they go to the tool") : L.t("Pusť soubory – přidají se k převodu", "Drop the files - they join the list");
+                    font-size: 22px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    if root.wizard-step >= 0: Wizard {
+        step <=> root.wizard-step;
+        s: root.settings-view;
+        palette: root.palette;
+        setting(k, v) => { root.setting(k, v); }
+        done => { root.wizard-step = -1; root.wizard-done(); }
+    }
+
+    if root.tour-step >= 0: TourOverlay {
+        st: root.tour-cur;
+        index: root.tour-step;
+        count: 8;
+        satisfied: root.tour-ok;
+        next => { if root.tour-step >= 7 { root.tour-step = -1; root.tour-done(); } else { root.tour-step += 1; } }
+        back => { if root.tour-step > 0 { root.tour-step -= 1; } }
+        skip => { root.tour-step = -1; root.tour-done(); }
+    }
+
+    if root.wheel-open: StepWheel {
+        cx: root.wheel-x;
+        cy: root.wheel-y;
+        level <=> root.wheel-level;
+        items: root.wheel-items;
+        title: root.detail.name;
+        last-label: root.wheel-last;
+        open-family(f) => { root.wheel-family(f); }
+        pick(k) => { root.wheel-open = false; root.palette-pick(k); }
+        repeat-last => { root.wheel-open = false; root.wheel-repeat(); }
+        close => { root.wheel-open = false; }
+    }
+
+    if root.palette-open: StepPalette {
+        steps: root.palette-steps;
+        query <=> root.palette-query;
+        pick(k) => { root.palette-pick(k); }
+        remove(k) => { root.remove-recipe(k); }
+        close => { root.palette-open = false; }
+    }
+
+    if root.picker-row != -1: FormatPicker {
+        title: root.picker-title;
+        items: root.picker-items;
+        current: root.picker-current;
+        query <=> root.picker-query;
+        pick(key) => { root.pick-format(root.picker-row, key); }
+        close => { root.picker-row = -1; }
+    }
+
+    if root.drawer-row >= 0: OptionsDialog {
+        title: root.drawer-title;
+        presets: root.presets;
+        preset <=> root.preset;
+        fit-mb <=> root.fit-mb;
+        close => { root.drawer-row = -1; }
+        device <=> root.opt-device;
+        codec <=> root.opt-codec;
+        c <=> root.opt-custom;
+        video: root.opt-video;
+        changed => { root.options-changed(root.drawer-row, root.preset, root.fit-mb, root.opt-device, root.opt-codec); }
+        apply(all) => { root.apply-options(root.drawer-row, root.preset, root.fit-mb, root.opt-device, root.opt-codec, all); root.drawer-row = -1; }
+    }
+}

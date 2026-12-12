@@ -1,6 +1,7 @@
 # Brief for AI coding agents (Antigravity, Claude Code, Codex, …)
 
-You are continuing **TomasekConvert**, a Rust/egui desktop file converter (repository:
+You are continuing **TomasekConvert**, a Rust desktop file converter (3.0 UI in Slint, `src/ui3.rs` + `ui/`; the 2.x
+egui UI starts with `--classic`) (repository:
 `https://github.com/TomasekValla/TomasekConvert`). Read `docs/ARCHITECTURE.md` first, `docs/BUILDING.md` for commands.
 The product motto: *Beautifully crafted, insanely fast and local conversion. Don't touch the internet when you don't need
 it.* — the app must stay private (no network at run time except the opt-in update check / the update download the user
@@ -19,7 +20,8 @@ copyright text to the UI. It is a recommendation, not legal advice.
 1. Keep every user-visible string bilingual with `tr!("česky", "english")` / `trf!`. English is the default language.
 2. Don't add a dependency that needs a system library unless it is optional per platform. Minimum Rust: 1.89.
 3. Run `cargo check --no-default-features` and `cargo test --no-default-features -- --test-threads=1` before finishing
-   (needs `ffmpeg pandoc qpdf` in PATH; `imagemagick` is optional; for PDF tests set `TC_PDFIUM=/path/to/libpdfium.so`).
+   (needs recent `ffmpeg` 7+, `pandoc` 3+, `qpdf` 11+ and `typst` in PATH; `imagemagick` is optional; for PDF tests set
+   `TC_PDFIUM=/path/to/libpdfium.so`). Plain `cargo test` uses the bundled tools instead, as CI does.
 4. UI changes: keep Basic mode simple, put every raw value in Advanced mode, add an ⓘ tooltip (`row_t`) to each option.
    Show the *real* source value (`dv_u32_src` / `dv_f32_src`) instead of the word "Source" wherever a probe exists.
 5. Colours: never hard-code them. Use the palette functions in `theme.rs` (`card_c()`, `muted_c()`, `good()`, `bad()`,
@@ -57,7 +59,7 @@ copyright text to the UI. It is a recommendation, not legal advice.
 5. macOS in-place self-update (mount the dmg, replace the .app) – currently the release page opens.
 6. Installer polish: code signing (Windows Authenticode, macOS notarisation), winget / Scoop / Homebrew / AUR manifests.
 7. OCR for scanned PDFs (PDF → text/docx currently needs a text layer; the app says so), e.g. Tesseract as a bundled tool.
-8. Test GPU encoders on real hardware (RX 9070 XT, NVIDIA Quadro P2000 Mobile, Intel iGPU, Apple M-series) and tune QP
+8. Test GPU encoders on real hardware (AMD, NVIDIA desktop and mobile, Intel iGPU, Apple M-series) and tune QP
    defaults per backend (`gpu::Backend::qp_range`).
 9. More languages: replace the `tr!` macro with a lookup and add files.
 10. Quality-of-life: per-format presets, recursive folder conversion, watch folders.

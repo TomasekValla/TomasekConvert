@@ -1,0 +1,2 @@
+# Shell scripts run as `curl ... | sh` and inside Linux packages: always LF
+*.sh text eol=lf

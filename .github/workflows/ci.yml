@@ -10,33 +10,53 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  fmt:
+    name: formatting (rustfmt)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
   check:
     name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest, windows-11-arm, macos-14]
+        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-latest, windows-11-arm, macos-15]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Slint (3.0 UI) on Linux: font lookup and keyboard handling
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
       # rychlá kontrola bez stahování a vkládání nástrojů
       - name: cargo check
         run: cargo check --no-default-features --locked
 
   test-linux:
-    name: integration tests (Linux, tools from apt)
+    name: integration tests (Linux, bundled tools)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: install tools used by the tests
+      # Distro tools on 22.04 are too old for 3.0 (FFmpeg 4.4, pandoc 2.9, qpdf 10, no Typst).
+      # The tests run with the same bundled tools the release ships; ImageMagick has no
+      # portable Linux build, so it still comes from apt.
+      - name: install system packages used by the tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg pandoc qpdf imagemagick ghostscript
-          # ImageMagick na Ubuntu ve výchozím stavu zakazuje PDF operace
+          sudo apt-get install -y imagemagick ghostscript libfontconfig1-dev libxkbcommon-dev
+          # ImageMagick on Ubuntu blocks PDF operations by default
           sudo sed -i 's/rights="none"/rights="read|write"/g' /etc/ImageMagick*/policy.xml || true
       - name: cargo test
-        run: cargo test --no-default-features --locked -- --test-threads=1
+        env:
+          TC_ZSTD_LEVEL: "1"   # faster build; the size of the test binary does not matter
+        run: cargo test --locked -- --test-threads=1

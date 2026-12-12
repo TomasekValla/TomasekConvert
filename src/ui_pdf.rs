@@ -90,7 +90,14 @@ pub fn add_files(app: &mut App, paths: Vec<PathBuf>) {
     let op = app.pdf.op;
     for p in paths {
         let ext = full_ext(&p);
-        let ok = if op == PdfOp::ToPdf { matches!(crate::formats::detect_kind(&ext, &app.si), crate::formats::Kind::Pdf | crate::formats::Kind::Image | crate::formats::Kind::Document) } else { ext == "pdf" };
+        let ok = if op == PdfOp::ToPdf {
+            matches!(
+                crate::formats::detect_kind(&ext, &app.si),
+                crate::formats::Kind::Pdf | crate::formats::Kind::Image | crate::formats::Kind::Document
+            )
+        } else {
+            ext == "pdf"
+        };
         if !ok || app.pdf.files.iter().any(|f| f.path == p) {
             continue;
         }
@@ -114,31 +121,63 @@ fn build(app: &App, p: &PdfPage) -> Result<(PdfTask, TaskMeta), String> {
     let name = if p.name.trim().is_empty() { "vystup".to_string() } else { p.name.trim().to_string() };
     let pw = p.pw.clone();
     let first_name = first.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let mk = move |label: &str| TaskMeta { name: first_name.clone(), from: "pdf".into(), to: label.into(), kind: tr!("PDF nástroj", "PDF tool").into() };
+    let mk = move |label: &str| TaskMeta {
+        name: first_name.clone(),
+        from: "pdf".into(),
+        to: label.into(),
+        kind: tr!("PDF nástroj", "PDF tool").into(),
+    };
     Ok(match p.op {
         PdfOp::Merge => {
             if p.files.len() < 2 {
                 return Err(tr!("Na sloučení potřebuješ aspoň 2 PDF", "You need at least 2 PDFs to merge").into());
             }
-            (PdfTask::Merge { inputs: p.files.iter().map(|f| f.path.clone()).collect(), out_dir, name, pw }, TaskMeta { name: trf!("{} souborů", "{} files", p.files.len()), from: "pdf".into(), to: "merge".into(), kind: tr!("PDF nástroj", "PDF tool").into() })
+            (
+                PdfTask::Merge { inputs: p.files.iter().map(|f| f.path.clone()).collect(), out_dir, name, pw },
+                TaskMeta {
+                    name: trf!("{} souborů", "{} files", p.files.len()),
+                    from: "pdf".into(),
+                    to: "merge".into(),
+                    kind: tr!("PDF nástroj", "PDF tool").into(),
+                },
+            )
         }
         PdfOp::ToPdf => (
-            PdfTask::ToPdf { inputs: p.files.iter().map(|f| f.path.clone()).collect(), merge: p.merge_all, out_dir, name, opts: p.opts.clone(), si: app.si.clone() },
-            TaskMeta { name: trf!("{} souborů", "{} files", p.files.len()), from: tr!("různé", "mixed").into(), to: "pdf".into(), kind: tr!("PDF nástroj", "PDF tool").into() },
+            PdfTask::ToPdf {
+                inputs: p.files.iter().map(|f| f.path.clone()).collect(),
+                merge: p.merge_all,
+                out_dir,
+                name,
+                opts: p.opts.clone(),
+                si: app.si.clone(),
+            },
+            TaskMeta {
+                name: trf!("{} souborů", "{} files", p.files.len()),
+                from: tr!("různé", "mixed").into(),
+                to: "pdf".into(),
+                kind: tr!("PDF nástroj", "PDF tool").into(),
+            },
         ),
         PdfOp::Split => match p.split {
             SplitMode::Every => (PdfTask::SplitEvery { input: first, n: p.split_n, out_dir, pw }, mk("split")),
-            SplitMode::Ranges => (PdfTask::SplitRanges { input: first, ranges: p.ranges.clone(), out_dir, pw }, mk("split")),
+            SplitMode::Ranges => {
+                (PdfTask::SplitRanges { input: first, ranges: p.ranges.clone(), out_dir, pw }, mk("split"))
+            }
         },
         PdfOp::Pages => (PdfTask::Pages { input: first, spec: p.spec.clone(), mode: p.mode, out_dir, pw }, mk("pages")),
-        PdfOp::Rotate => (PdfTask::Rotate { input: first, angle: p.angle, spec: p.rot_spec.clone(), out_dir, pw }, mk("rotate")),
+        PdfOp::Rotate => {
+            (PdfTask::Rotate { input: first, angle: p.angle, spec: p.rot_spec.clone(), out_dir, pw }, mk("rotate"))
+        }
         PdfOp::Optimize => (PdfTask::Optimize { input: first, linearize: p.linearize, out_dir, pw }, mk("optimize")),
         PdfOp::Lock => {
             if p.lock_encrypt {
                 if p.user_pw.is_empty() {
                     return Err(tr!("Zadej heslo", "Enter a password").into());
                 }
-                (PdfTask::Encrypt { input: first, user: p.user_pw.clone(), owner: p.owner_pw.clone(), out_dir }, mk("encrypt"))
+                (
+                    PdfTask::Encrypt { input: first, user: p.user_pw.clone(), owner: p.owner_pw.clone(), out_dir },
+                    mk("encrypt"),
+                )
             } else {
                 (PdfTask::Decrypt { input: first, out_dir, pw }, mk("decrypt"))
             }

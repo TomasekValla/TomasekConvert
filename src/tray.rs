@@ -41,8 +41,40 @@ pub fn show_window() {
 #[cfg(not(windows))]
 pub fn show_window() {}
 
+/// Lets the process `pid` take the foreground (it brings its own window up after a hand-over).
 #[cfg(windows)]
+pub fn allow_foreground(pid: u32) {
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn allow_foreground(_pid: u32) {}
+
+/// The 2.x app: tray clicks go to the egui app as messages.
 pub fn create(ctx: egui::Context, tx: Sender<TrayMsg>) -> Option<Tray> {
+    let (c, t) = (ctx.clone(), tx.clone());
+    create_with(
+        move || {
+            show_window();
+            let _ = t.send(TrayMsg::Show);
+            c.request_repaint();
+        },
+        move || {
+            show_window();
+            let _ = tx.send(TrayMsg::Quit);
+            ctx.request_repaint();
+        },
+    )
+}
+
+/// Tray icon with "Open" (also a left click / double click) and "Quit"; the callbacks may run on any thread.
+#[cfg(windows)]
+pub fn create_with(
+    on_show: impl Fn() + Send + Sync + 'static,
+    on_quit: impl Fn() + Send + Sync + 'static,
+) -> Option<Tray> {
     use tray_icon::{
         menu::{Menu, MenuEvent, MenuItem},
         Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
@@ -63,33 +95,29 @@ pub fn create(ctx: egui::Context, tx: Sender<TrayMsg>) -> Option<Tray> {
         .with_icon(icon)
         .build()
         .ok()?;
+    let on_show = std::sync::Arc::new(on_show);
     {
-        let tx = tx.clone();
-        let ctx = ctx.clone();
+        let on_show = on_show.clone();
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| match e {
-            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } | TrayIconEvent::DoubleClick { .. } => {
-                show_window();
-                let _ = tx.send(TrayMsg::Show);
-                ctx.request_repaint();
-            }
+            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+            | TrayIconEvent::DoubleClick { .. } => on_show(),
             _ => {}
         }));
     }
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
         if e.id == open_id {
-            show_window();
-            let _ = tx.send(TrayMsg::Show);
-            ctx.request_repaint();
+            on_show();
         } else if e.id == quit_id {
-            show_window();
-            let _ = tx.send(TrayMsg::Quit);
-            ctx.request_repaint();
+            on_quit();
         }
     }));
     Some(Tray { _icon: tray })
 }
 
 #[cfg(not(windows))]
-pub fn create(_ctx: egui::Context, _tx: Sender<TrayMsg>) -> Option<Tray> {
+pub fn create_with(
+    _on_show: impl Fn() + Send + Sync + 'static,
+    _on_quit: impl Fn() + Send + Sync + 'static,
+) -> Option<Tray> {
     None
 }

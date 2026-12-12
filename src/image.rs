@@ -2,7 +2,8 @@
 use crate::{job::*, opts::Opts, stats::Engine, util::*};
 use std::path::Path;
 
-const MULTI: &[&str] = &["gif", "webp", "tiff", "tif", "pdf", "apng", "mng", "ico", "icns", "psd", "heic", "avif", "jxl"];
+const MULTI: &[&str] =
+    &["gif", "webp", "tiff", "tif", "pdf", "apng", "mng", "ico", "icns", "psd", "heic", "avif", "jxl"];
 const NO_ALPHA: &[&str] = &["jpeg", "jpg", "bmp", "ppm", "pgm", "pbm", "pnm", "pcx", "wbmp"];
 const LOSSY_Q: &[&str] = &["jpeg", "jpg", "webp", "avif", "heic", "jxl", "jp2", "pdf"];
 
@@ -14,6 +15,7 @@ pub fn magick_args(o: &Opts, in_ext: &str, coder: &str, out_ext: &str) -> (Vec<S
         pre.extend(["-background".into(), "none".into(), "-density".into(), format!("{}", o.dpi.max(72))]);
     }
     post.push("-auto-orient".into());
+    post.extend(crate::edits::image_args(&o.edit, coder, None));
     if o.resize_pct > 0 && o.resize_pct != 100 {
         post.extend(["-resize".into(), format!("{}%", o.resize_pct)]);
     } else if o.max_w > 0 || o.max_h > 0 {
@@ -22,10 +24,22 @@ pub fn magick_args(o: &Opts, in_ext: &str, coder: &str, out_ext: &str) -> (Vec<S
         post.extend(["-resize".into(), format!("{w}x{h}>")]);
     }
     if NO_ALPHA.contains(&coder) {
-        post.extend(["-background".into(), o.img_bg.clone(), "-alpha".into(), "remove".into(), "-alpha".into(), "off".into()]);
+        post.extend([
+            "-background".into(),
+            o.img_bg.clone(),
+            "-alpha".into(),
+            "remove".into(),
+            "-alpha".into(),
+            "off".into(),
+        ]);
     }
     if out_ext == "ico" {
-        post.extend(["-resize".into(), "256x256>".into(), "-define".into(), "icon:auto-resize=256,128,64,48,32,16".into()]);
+        post.extend([
+            "-resize".into(),
+            "256x256>".into(),
+            "-define".into(),
+            "icon:auto-resize=256,128,64,48,32,16".into(),
+        ]);
     }
     if LOSSY_Q.contains(&coder) {
         post.extend(["-quality".into(), o.img_quality.clamp(1, 100).to_string()]);
@@ -49,7 +63,14 @@ pub fn run_magick(ctx: &JobCtx, args: Vec<String>) -> Res<()> {
     run_cmd(ctx, cmd, move |is_err, line| {
         if is_err {
             if let Some(pos) = line.find("% complete") {
-                let digits: String = line[..pos].chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
+                let digits: String = line[..pos]
+                    .chars()
+                    .rev()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
                 if let Ok(p) = digits.parse::<f32>() {
                     shared.set_frac(p / 100.0);
                 }
@@ -77,18 +98,27 @@ pub fn convert(ctx: &JobCtx, job: &ConvertJob) -> Res<Outcome> {
     args.extend(post);
     args.push(format!("{coder}:{}", part.to_string_lossy()));
     ctx.shared.set_note(tr!("ImageMagick převádí…", "ImageMagick is converting…"));
-    run_magick(ctx, args).map_err(|e| {
+    run_magick(ctx, args).inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
-        e
     })?;
     finish_part(&part, &out)?;
+    if o.edit.no_gps && !o.strip_meta {
+        crate::edits::scrub_gps_file(&out)?;
+    }
     ctx.shared.set_frac(1.0);
     Ok(Outcome {
         outputs: vec![out.clone()],
         bytes_in: path_size(&job.input),
         bytes_out: path_size(&out),
         engine: Engine::Cpu,
-        detail: format!("ImageMagick{}", if LOSSY_Q.contains(&coder) { trf!(" · kvalita {}", " · quality {}", o.img_quality) } else { String::new() }),
+        detail: format!(
+            "ImageMagick{}",
+            if LOSSY_Q.contains(&coder) {
+                trf!(" · kvalita {}", " · quality {}", o.img_quality)
+            } else {
+                String::new()
+            }
+        ),
         media_secs: 0.0,
     })
 }

@@ -1,0 +1,206 @@
+// The step wheel (game-style radial menu). Six fixed families clockwise from the top - Tracks, Time, Picture, Sound,
+// Files, Metadata - then the family's operations (at most 8). Opened by a right click on the workspace, by Q, or by
+// the wheel button; picked by a click, by releasing Q over a sector, or by number keys. Esc closes, Backspace goes up.
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Label, Muted, IconText } from "components.slint";
+import { StepDef } from "steps.slint";
+
+export component StepWheel inherits Rectangle {
+    in property <length> cx;               // centre in window coordinates (the wheel keeps inside the window)
+    in property <length> cy;
+    in-out property <int> level;           // 0 families, 1 operations
+    in property <int> family;
+    in property <[StepDef]> items;         // operations of the family (level 1)
+    in property <string> title;            // file name
+    in property <string> last-label;       // "Last: Volume" (Enter repeats)
+    callback open-family(int);
+    callback pick(string);
+    callback repeat-last;
+    callback close;
+
+    property <length> R: 200px;            // outer radius
+    property <length> r: 78px;             // hole
+    property <length> dead: 28px;
+    property <length> ox: clamp(root.cx, root.R + 8px, root.width - root.R - 8px);
+    property <length> oy: clamp(root.cy, root.R + 8px, root.height - root.R - 8px);
+    property <int> n: root.level == 0 ? 6 : max(1, root.items.length);
+    property <float> sec: 360 / root.n;
+    // The sector under the pointer (-1 in the hole).
+    property <length> dx: ta.mouse-x - root.ox;
+    property <length> dy: ta.mouse-y - root.oy;
+    property <bool> in-hole: sqrt((root.dx / 1px) * (root.dx / 1px) + (root.dy / 1px) * (root.dy / 1px)) < root.r / 1px; // the whole drawn hole (a 28 px dead zone let clicks inside the hole pick a sector)
+    property <int> hov: root.in-hole || !ta.has-hover ? -1 : floor(mod(atan2(root.dy / 1px, root.dx / 1px) / 1deg + 90 + 360 + root.sec / 2, 360) / root.sec);
+    property <bool> shown;
+    // Where the current press started (the opening right press happened at the centre).
+    property <length> px: root.cx;
+    property <length> py: root.cy;
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; fs.focus(); } }
+
+    function choose(i: int) {
+        if root.level == 0 {
+            if i >= 0 && i < 6 { root.open-family(i); root.level = 1; }
+        } else if i >= 0 && i < root.items.length {
+            if root.items[i].available { root.pick(root.items[i].key); }
+        }
+    }
+
+    // Dim the window a little; clicks outside the ring close.
+    Rectangle { background: Theme.scrim.transparentize(40%); opacity: root.shown ? 1 : 0; animate opacity { duration: 140ms; easing: Motion.ease; } }
+    ta := TouchArea {
+        mouse-cursor: default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.px = self.mouse-x;
+                root.py = self.mouse-y;
+            }
+            // A right click without a drag only opens the wheel (and keeps it open); only a held drag picks on release.
+            // Otherwise a click near the window edge, where the wheel is pushed inside, landed on a sector and ran it.
+            if e.kind == PointerEventKind.up && (e.button == PointerEventButton.left || e.button == PointerEventButton.right)
+                && !(e.button == PointerEventButton.right && abs(self.mouse-x - root.px) < 12px && abs(self.mouse-y - root.py) < 12px) {
+                if root.in-hole {
+                    if root.level == 1 { root.level = 0; } else { root.close(); }
+                } else if sqrt((root.dx / 1px) * (root.dx / 1px) + (root.dy / 1px) * (root.dy / 1px)) > root.R / 1px + 40 {
+                    root.close();
+                } else {
+                    root.choose(root.hov);
+                }
+            }
+        }
+    }
+
+    wheel := Rectangle {
+        x: root.ox - root.R;
+        y: root.oy - root.R;
+        width: 2 * root.R;
+        height: 2 * root.R;
+        opacity: root.shown ? 1 : 0;
+        property <float> k: root.shown ? 1 : 0.96;
+        transform-scale: self.k * 100%;
+        animate opacity { duration: 140ms; easing: Motion.ease; }
+        animate k { duration: 200ms; easing: Motion.smooth; }
+
+        // the ring
+        Rectangle {
+            border-radius: root.R;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.card-border;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: Theme.shadow;
+        }
+        // highlighted sector (a wedge between the hole and the rim)
+        if root.hov >= 0: Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 2 * root.R / 1px;
+            viewbox-height: 2 * root.R / 1px;
+            fill: Theme.accent-soft;
+            stroke: Theme.accent.transparentize(30%);
+            stroke-width: 1px;
+            property <float> c: root.R / 1px;
+            property <float> ro: root.R / 1px - 4;
+            property <float> ri: root.r / 1px + 4;
+            property <angle> a0: (-90 + root.hov * root.sec - root.sec / 2 + 1.5) * 1deg;
+            property <angle> a1: (-90 + root.hov * root.sec + root.sec / 2 - 1.5) * 1deg;
+            commands: "M " + (self.c + self.ri * cos(self.a0)) + " " + (self.c + self.ri * sin(self.a0))
+                + " L " + (self.c + self.ro * cos(self.a0)) + " " + (self.c + self.ro * sin(self.a0))
+                + " A " + self.ro + " " + self.ro + " 0 0 1 " + (self.c + self.ro * cos(self.a1)) + " " + (self.c + self.ro * sin(self.a1))
+                + " L " + (self.c + self.ri * cos(self.a1)) + " " + (self.c + self.ri * sin(self.a1))
+                + " A " + self.ri + " " + self.ri + " 0 0 0 " + (self.c + self.ri * cos(self.a0)) + " " + (self.c + self.ri * sin(self.a0)) + " Z";
+        }
+        // the hole
+        Rectangle {
+            x: root.R - root.r;
+            y: root.R - root.r;
+            width: 2 * root.r;
+            height: 2 * root.r;
+            border-radius: root.r;
+            background: root.in-hole && ta.has-hover ? Theme.card-hi : Theme.field;
+            border-width: 1px;
+            border-color: Theme.card-border;
+            animate background { duration: 120ms; easing: Motion.ease; }
+            VerticalLayout {
+                padding: 10px;
+                alignment: center;
+                spacing: 2px;
+                if root.level == 0: Label { text: root.title; font-size: 13px; font-weight: 800; horizontal-alignment: center; overflow: elide; }
+                if root.level == 0 && root.last-label != "": Muted { text: root.last-label; font-size: 10.5px; horizontal-alignment: center; overflow: elide; }
+                if root.level == 1: IconText { text: Icon.arrow-right; font-size: 16px; color: Theme.muted; transform-rotation: 180deg; }
+                if root.level == 1: Muted { text: L.t("zpět", "back"); font-size: 11px; horizontal-alignment: center; }
+            }
+        }
+        // labels: families, or the family's operations
+        for i in root.n: cell := Rectangle {
+            property <angle> a: (-90 + i * root.sec) * 1deg;
+            property <length> rm: (root.R + root.r) / 2;
+            property <bool> hot: root.hov == i;
+            property <bool> ok: root.level == 0 || (i < root.items.length && root.items[i].available);
+            x: root.R + self.rm * cos(self.a) - self.width / 2;
+            y: root.R + self.rm * sin(self.a) - self.height / 2;
+            width: root.level == 0 ? 96px : 104px;
+            height: 64px;
+            opacity: self.ok ? 1 : 0.4;
+            property <float> k: self.hot ? 1.03 : 1;
+            transform-scale: self.k * 100%;
+            animate k { duration: 100ms; easing: Motion.ease; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                IconText {
+                    text: root.level == 0
+                        ? (i == 0 ? Icon.subs : i == 1 ? Icon.spinner : i == 2 ? Icon.image : i == 3 ? Icon.wave : i == 4 ? Icon.folder : Icon.info)
+                        : (i < root.items.length ? root.items[i].icon : "");
+                    font-size: 20px;
+                    color: cell.hot ? Theme.accent-fg : Theme.text;
+                }
+                Label {
+                    text: root.level == 0
+                        ? (i == 0 ? L.t("Stopy", "Tracks") : i == 1 ? L.t("Čas", "Time") : i == 2 ? L.t("Obraz", "Picture") : i == 3 ? L.t("Zvuk", "Sound") : i == 4 ? L.t("Soubory", "Files") : L.t("Metadata", "Metadata"))
+                        : (i < root.items.length ? root.items[i].label : "");
+                    font-size: root.level == 0 ? 14px : 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    color: cell.hot ? Theme.accent-fg : Theme.text;
+                }
+                Muted { text: "" + (i + 1); font-size: 10px; horizontal-alignment: center; }
+            }
+        }
+    }
+
+    // A line under the ring: what the hovered operation does, or why it is unavailable.
+    if root.level == 1 && root.hov >= 0 && root.hov < root.items.length: Rectangle {
+        x: root.ox - 220px;
+        y: root.oy + root.R + 14px;
+        width: 440px;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.card-border;
+        Muted {
+            text: root.items[root.hov].available ? (root.items[root.hov].hint + (root.items[root.hov].lossless ? L.t("  ·  bez ztráty", "  ·  lossless") : L.t("  ·  převod", "  ·  re-encode"))) : root.items[root.hov].reason;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            if e.text == Key.Backspace { if root.level == 1 { root.level = 0; } else { root.close(); } return accept; }
+            if e.text == Key.Return && root.level == 0 { root.repeat-last(); return accept; }
+            if e.text.is-float() && e.text.to-float() >= 1 && e.text.to-float() <= 8 {
+                root.choose(e.text.to-float() - 1);
+                return accept;
+            }
+            reject
+        }
+        key-released(e) => {
+            // Hold Q, point, let go: picks what is under the pointer.
+            if (e.text == "q" || e.text == "Q") && root.hov >= 0 { root.choose(root.hov); return accept; }
+            reject
+        }
+    }
+}

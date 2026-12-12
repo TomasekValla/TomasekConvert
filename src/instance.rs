@@ -16,11 +16,27 @@ pub enum Role {
 /// takže nepotřebujeme žádný "tep" (dřív se soubor přepisoval každou sekundu).
 static LOCK: Mutex<Option<fs::File>> = Mutex::new(None);
 
+/// Suffix of the lock and inbox names (empty: one channel for the app; kept for a parallel test build).
+static CHANNEL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+#[allow(dead_code)]
+pub fn set_channel(suffix: &'static str) {
+    let _ = CHANNEL.set(suffix);
+}
+
+fn channel() -> &'static str {
+    CHANNEL.get().copied().unwrap_or("")
+}
+
 fn lock_path() -> PathBuf {
-    app_dir().join("instance.lock")
+    app_dir().join(format!("instance{}.lock", channel()))
+}
+/// The primary's process id (the lock file itself cannot be read while it is locked on Windows).
+fn pid_path() -> PathBuf {
+    app_dir().join(format!("instance{}.pid", channel()))
 }
 fn inbox() -> PathBuf {
-    let d = app_dir().join("inbox");
+    let d = app_dir().join(format!("inbox{}", channel()));
     let _ = fs::create_dir_all(&d);
     d
 }
@@ -35,6 +51,7 @@ pub fn acquire() -> Role {
         Ok(()) => {
             use std::io::Write;
             let _ = (&f).write_all(std::process::id().to_string().as_bytes());
+            let _ = fs::write(pid_path(), std::process::id().to_string());
             *LOCK.lock().unwrap() = Some(f);
             Role::Primary
         }
@@ -50,14 +67,28 @@ pub fn release() {
 
 /// Druhá instance: zapíše cesty do schránky první instance. Prázdný seznam = jen přines okno do popředí.
 pub fn hand_over(files: &[PathBuf]) -> PathBuf {
-    let name = format!("{}-{}.txt", SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0), std::process::id());
-    let body = if files.is_empty() { "@show".to_string() } else { files.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n") };
+    let name = format!(
+        "{}-{}.txt",
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0),
+        std::process::id()
+    );
+    let body = if files.is_empty() {
+        "@show".to_string()
+    } else {
+        files.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n")
+    };
     let tmp = inbox().join(format!("{name}.tmp"));
     let target = inbox().join(&name);
     if fs::write(&tmp, body).is_ok() {
         let _ = fs::rename(&tmp, &target);
     }
-    crate::tray::show_window();
+    if channel().is_empty() {
+        crate::tray::show_window();
+    } else if let Some(pid) = fs::read_to_string(pid_path()).ok().and_then(|s| s.trim().parse().ok()) {
+        // The primary brings its own window up when it reads the inbox; Windows only lets it take the foreground
+        // when the process the user just started (this one) allows it.
+        crate::tray::allow_foreground(pid);
+    }
     target
 }
 

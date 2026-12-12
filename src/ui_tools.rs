@@ -1,16 +1,5 @@
 //! Záložka "Nástroje": PDF, Video → Audio, Stopy a remux.
-use crate::{
-    app::*,
-    formats::*,
-    job::*,
-    opts::*,
-    probe::*,
-    theme::*,
-    trackops::*,
-    ui_common::*,
-    ui_opts,
-    util::*,
-};
+use crate::{app::*, formats::*, job::*, opts::*, probe::*, theme::*, trackops::*, ui_common::*, ui_opts, util::*};
 use egui::{Color32, RichText, Ui};
 use egui_phosphor::regular as ph;
 use std::path::{Path, PathBuf};
@@ -37,7 +26,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         title(ui, tr!("Nástroje", "Tools"), 30.0);
         ui.add_space(16.0);
-        for (t, icon, l) in [(ToolTab::Pdf, ph::FILE_PDF, "PDF"), (ToolTab::Audio, ph::WAVEFORM, "Video → Audio"), (ToolTab::Tracks, ph::STACK, tr!("Stopy a remux", "Tracks and remux"))] {
+        for (t, icon, l) in [
+            (ToolTab::Pdf, ph::FILE_PDF, "PDF"),
+            (ToolTab::Audio, ph::WAVEFORM, "Video → Audio"),
+            (ToolTab::Tracks, ph::STACK, tr!("Stopy a remux", "Tracks and remux")),
+        ] {
             if chip(ui, app.tool_tab == t, &format!("{icon}  {l}")).clicked() {
                 app.tool_tab = t;
             }
@@ -119,10 +112,14 @@ fn audio_ui(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             heading_small(ui, tr!("Vytáhnout zvuk z videa", "Extract audio from video"));
-            ui.label(muted(tr!("Přetáhni videa nebo audio soubory. Výstup dostane stejný název.", "Drop video or audio files. The output keeps the same name.")));
+            ui.label(muted(tr!(
+                "Přetáhni videa nebo audio soubory. Výstup dostane stejný název.",
+                "Drop video or audio files. The output keeps the same name."
+            )));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if primary_button(ui, &trf!("{}  Přidat soubory", "{}  Add files", ph::PLUS)).clicked() {
-                    if let Some(f) = rfd::FileDialog::new().set_title(tr!("Vyber videa", "Select videos")).pick_files() {
+                    if let Some(f) = rfd::FileDialog::new().set_title(tr!("Vyber videa", "Select videos")).pick_files()
+                    {
                         add.extend(f);
                     }
                 }
@@ -133,9 +130,11 @@ fn audio_ui(app: &mut App, ui: &mut Ui) {
     card(ui, |ui| {
         ui.set_width(ui.available_width());
         // formát
-        let fmts: Vec<Fmt> = targets_for(Kind::Video, "mkv", &si).into_iter().filter(|f| f.class == Class::Audio).collect();
+        let fmts: Vec<Fmt> =
+            targets_for(Kind::Video, "mkv", &si).into_iter().filter(|f| f.class == Class::Audio).collect();
         row(ui, tr!("Výstupní formát", "Output format"), |ui| {
-            let cur = fmts.iter().find(|f| f.ext == a.ext).map(|f| format!(".{}  {}", f.ext, f.name)).unwrap_or_default();
+            let cur =
+                fmts.iter().find(|f| f.ext == a.ext).map(|f| format!(".{}  {}", f.ext, f.name)).unwrap_or_default();
             egui::ComboBox::from_id_salt("aud-fmt").selected_text(cur).width(240.0).height(380.0).show_ui(ui, |ui| {
                 for f in &fmts {
                     if ui.selectable_label(a.ext == f.ext, format!(".{}  {}", f.ext, f.name)).clicked() {
@@ -161,7 +160,12 @@ fn audio_ui(app: &mut App, ui: &mut Ui) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add_enabled_ui(!a.files.is_empty(), |ui| {
-                if primary_button(ui, &trf!("{}  Vytáhnout audio ({})", "{}  Extract audio ({})", ph::PLAY, a.files.len())).clicked() {
+                if primary_button(
+                    ui,
+                    &trf!("{}  Vytáhnout audio ({})", "{}  Extract audio ({})", ph::PLAY, a.files.len()),
+                )
+                .clicked()
+                {
                     run_idx = (0..a.files.len()).collect();
                 }
             });
@@ -226,8 +230,20 @@ fn audio_ui(app: &mut App, ui: &mut Ui) {
         let out_dir = a.out_dir.clone().unwrap_or_else(|| app.out_dir_for(&path));
         let _ = std::fs::create_dir_all(&out_dir);
         let fmt = Fmt { ext: a.ext.clone(), name: a.ext.to_uppercase(), class: Class::Audio, extra: String::new() };
-        let job = ConvertJob { input: path.clone(), in_ext: full_ext(&path), kind: Kind::Video, fmt, opts: a.opts.clone(), out_dir };
-        let meta = TaskMeta { name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), from: full_ext(&path), to: a.ext.clone(), kind: "Video → Audio".into() };
+        let job = ConvertJob {
+            input: path.clone(),
+            in_ext: full_ext(&path),
+            kind: Kind::Video,
+            fmt,
+            opts: a.opts.clone(),
+            out_dir,
+        };
+        let meta = TaskMeta {
+            name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+            from: full_ext(&path),
+            to: a.ext.clone(),
+            kind: "Video → Audio".into(),
+        };
         a.files[i].task = Some(app.start_task(meta, move |ctx| crate::ffmpeg::convert(ctx, &job)));
     }
     app.audio = a;
@@ -267,10 +283,16 @@ impl TracksPage {
             Some(p) => {
                 self.keep = p.streams.iter().map(|s| (s.index, true)).collect();
                 let ext = full_ext(path);
-                self.out_ext = if matches!(ext.as_str(), "mkv" | "mp4" | "mov" | "webm" | "mka" | "m4v") { ext } else { "mkv".into() };
+                self.out_ext = if matches!(ext.as_str(), "mkv" | "mp4" | "mov" | "webm" | "mka" | "m4v") {
+                    ext
+                } else {
+                    "mkv".into()
+                };
                 self.probe = Some(p);
             }
-            None => self.error = Some(tr!("ffprobe tenhle soubor nepřečetl.", "ffprobe could not read this file.").into()),
+            None => {
+                self.error = Some(tr!("ffprobe tenhle soubor nepřečetl.", "ffprobe could not read this file.").into())
+            }
         }
     }
 }
@@ -285,7 +307,10 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             heading_small(ui, tr!("Stopy v kontejneru", "Tracks in the container"));
-            ui.label(muted(tr!("Vyber, které stopy nechat. Remux běží bez překódování (stream copy) – okamžitě a beze ztráty kvality.", "Choose which tracks to keep. Remux runs without re-encoding (stream copy) – instant and lossless.")));
+            ui.label(muted(tr!(
+                "Vyber, které stopy nechat. Remux běží bez překódování (stream copy) – okamžitě a beze ztráty kvality.",
+                "Choose which tracks to keep. Remux runs without re-encoding (stream copy) – instant and lossless."
+            )));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if primary_button(ui, &trf!("{}  Otevřít soubor", "{}  Open file", ph::FOLDER_OPEN)).clicked() {
                     load = rfd::FileDialog::new().set_title(tr!("Vyber video", "Select a video")).pick_file();
@@ -312,7 +337,10 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
             ui.vertical_centered(|ui| {
                 ui.add_space(30.0);
                 ui.label(RichText::new(ph::STACK).size(46.0).color(muted_c()));
-                ui.label(muted(tr!("Přetáhni sem MKV / MP4 / MOV… a uvidíš všechny stopy.", "Drop an MKV / MP4 / MOV here… to see all its tracks.")));
+                ui.label(muted(tr!(
+                    "Přetáhni sem MKV / MP4 / MOV… a uvidíš všechny stopy.",
+                    "Drop an MKV / MP4 / MOV here… to see all its tracks."
+                )));
                 ui.add_space(30.0);
             });
         });
@@ -347,7 +375,11 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
                         };
                     }
                 }
-                for (label, kind) in [(tr!("Bez titulků", "No subtitles"), StreamKind::Subtitle), (tr!("Bez příloh", "No attachments"), StreamKind::Attachment), (tr!("Bez dat", "No data"), StreamKind::Data)] {
+                for (label, kind) in [
+                    (tr!("Bez titulků", "No subtitles"), StreamKind::Subtitle),
+                    (tr!("Bez příloh", "No attachments"), StreamKind::Attachment),
+                    (tr!("Bez dat", "No data"), StreamKind::Data),
+                ] {
                     if ui.button(label).clicked() {
                         for k in t.keep.iter_mut() {
                             if probe.streams.iter().find(|s| s.index == k.0).map(|s| s.kind) == Some(kind) {
@@ -359,7 +391,16 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
             });
             ui.add_space(4.0);
             egui::Grid::new("tracks-grid").num_columns(8).spacing([14.0, 8.0]).striped(true).show(ui, |ui| {
-                for h in [tr!("Nechat", "Keep"), "#", tr!("Typ", "Type"), tr!("Popis", "Description"), tr!("Jazyk", "Language"), tr!("Název", "Title"), "Bitrate", ""] {
+                for h in [
+                    tr!("Nechat", "Keep"),
+                    "#",
+                    tr!("Typ", "Type"),
+                    tr!("Popis", "Description"),
+                    tr!("Jazyk", "Language"),
+                    tr!("Název", "Title"),
+                    "Bitrate",
+                    "",
+                ] {
                     ui.label(RichText::new(h).font(bold(12.5)).color(muted_c()));
                 }
                 ui.end_row();
@@ -401,7 +442,14 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
                     ui.label(if s.lang.is_empty() { "—".into() } else { s.lang.clone() });
                     ui.label(if s.title.is_empty() { "—".into() } else { s.title.clone() });
                     ui.label(fmt_bitrate(s.bit_rate));
-                    if ui.small_button(trf!("{}  Vytáhnout", "{}  Extract", ph::DOWNLOAD_SIMPLE)).on_hover_text(tr!("Uloží jen tuhle stopu (bez překódování)", "Saves just this track (no re-encoding)")).clicked() {
+                    if ui
+                        .small_button(trf!("{}  Vytáhnout", "{}  Extract", ph::DOWNLOAD_SIMPLE))
+                        .on_hover_text(tr!(
+                            "Uloží jen tuhle stopu (bez překódování)",
+                            "Saves just this track (no re-encoding)"
+                        ))
+                        .clicked()
+                    {
                         extract = Some(i);
                     }
                     ui.end_row();
@@ -411,10 +459,16 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     if !probe.chapters.is_empty() {
-                        ui.checkbox(&mut t.keep_chapters, trf!("Zachovat kapitoly ({})", "Keep chapters ({})", probe.chapters.len()));
+                        ui.checkbox(
+                            &mut t.keep_chapters,
+                            trf!("Zachovat kapitoly ({})", "Keep chapters ({})", probe.chapters.len()),
+                        );
                     }
                     ui.checkbox(&mut t.keep_meta, tr!("Zachovat metadata / tagy", "Keep metadata / tags"));
-                    ui.checkbox(&mut t.subs_srt, tr!("Titulky při vytažení převést na SRT", "Convert subtitles to SRT when extracting"));
+                    ui.checkbox(
+                        &mut t.subs_srt,
+                        tr!("Titulky při vytažení převést na SRT", "Convert subtitles to SRT when extracting"),
+                    );
                 });
             }
         });
@@ -429,12 +483,37 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
                 }
             });
             let kept = t.keep.iter().filter(|k| k.1).count();
-            let bad = plan(&probe.streams, &|idx| t.keep.iter().any(|k| k.0 == idx && k.1), &t.out_ext).iter().zip(t.keep.iter()).filter(|(p, k)| k.1 && p.is_some()).count();
-            ui.label(muted(trf!("Vybráno {kept} z {} stop{}", "Selected {kept} of {} tracks{}", probe.streams.len(), if bad > 0 { trf!(" · {bad} nejde do .{} a vynechá se (viz červené štítky)", " · {bad} not supported by .{} and will be skipped (see the red tags)", t.out_ext) } else { String::new() })).size(12.5));
+            let bad = plan(&probe.streams, &|idx| t.keep.iter().any(|k| k.0 == idx && k.1), &t.out_ext)
+                .iter()
+                .zip(t.keep.iter())
+                .filter(|(p, k)| k.1 && p.is_some())
+                .count();
+            ui.label(
+                muted(trf!(
+                    "Vybráno {kept} z {} stop{}",
+                    "Selected {kept} of {} tracks{}",
+                    probe.streams.len(),
+                    if bad > 0 {
+                        trf!(
+                            " · {bad} nejde do .{} a vynechá se (viz červené štítky)",
+                            " · {bad} not supported by .{} and will be skipped (see the red tags)",
+                            t.out_ext
+                        )
+                    } else {
+                        String::new()
+                    }
+                ))
+                .size(12.5),
+            );
             row(ui, tr!("Výstupní složka", "Output folder"), |ui| pick_dir_button(ui, &mut t.out_dir));
             let running = t.remux_task.and_then(|id| app.tasks.get(&id)).map(|x| x.running()).unwrap_or(false);
             ui.add_enabled_ui(!running && kept > 0, |ui| {
-                if primary_button(ui, &trf!("{}  Uložit vybrané stopy (remux)", "{}  Save selected tracks (remux)", ph::PLAY)).clicked() {
+                if primary_button(
+                    ui,
+                    &trf!("{}  Uložit vybrané stopy (remux)", "{}  Save selected tracks (remux)", ph::PLAY),
+                )
+                .clicked()
+                {
                     do_remux = true;
                 }
             });
@@ -475,15 +554,27 @@ fn tracks_ui(app: &mut App, ui: &mut Ui) {
                 keep_meta: t.keep_meta,
                 out_dir: out_dir.clone(),
             };
-            let meta = TaskMeta { name: fname.clone(), from: full_ext(&path), to: t.out_ext.clone(), kind: "Remux".into() };
+            let meta =
+                TaskMeta { name: fname.clone(), from: full_ext(&path), to: t.out_ext.clone(), kind: "Remux".into() };
             t.remux_task = Some(app.start_task(meta, move |ctx| remux(ctx, task)));
         }
         if let Some(i) = extract {
             if let Some(s) = probe.streams.get(i).cloned() {
                 let _ = std::fs::create_dir_all(&out_dir);
                 let label = format!("#{} {} – {}", s.index, s.kind.label(), s.headline());
-                let task = ExtractTask { input: path.clone(), stream: s.clone(), duration: probe.duration, subs_to_srt: t.subs_srt, out_dir };
-                let meta = TaskMeta { name: fname, from: full_ext(&path), to: track_ext(&s, t.subs_srt).to_string(), kind: tr!("Extrakce stopy", "Track extraction").into() };
+                let task = ExtractTask {
+                    input: path.clone(),
+                    stream: s.clone(),
+                    duration: probe.duration,
+                    subs_to_srt: t.subs_srt,
+                    out_dir,
+                };
+                let meta = TaskMeta {
+                    name: fname,
+                    from: full_ext(&path),
+                    to: track_ext(&s, t.subs_srt).to_string(),
+                    kind: tr!("Extrakce stopy", "Track extraction").into(),
+                };
                 let id = app.start_task(meta, move |ctx| extract_track(ctx, task));
                 t.extract_tasks.push((label, id));
             }

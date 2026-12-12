@@ -1,0 +1,499 @@
+// The quality and encoding choices for one file: four preset tiles, or the custom panel with its Advanced part.
+// Used by the options dialog and by the inspector panel of the workspace.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Chip, Label, Muted, IconText, Field } from "components.slint";
+import { Row, Toggle } from "settings.slint";
+
+// The custom settings of the options dialog (preset 4). Numbers are choices, not raw encoder values:
+// vcodec 0 H.265 / 1 H.264 / 2 AV1 / 3 VP9 / 4 copy; quality 2 highest .. -1 smaller; height and fps 0 = original;
+// acodec 0 auto / 1 AAC / 2 Opus; akbps 0 = auto.
+export struct CustomOpts {
+    vcodec: int,
+    quality-mode: int, // 0 constant quality, 1 VBR, 2 CBR, 3 fit into a size
+    quality: int,
+    mbps: string,
+    height: int,
+    fps: int,
+    acodec: int,       // 0 auto, 1 AAC, 2 Opus, 3 MP3, 4 FLAC
+    akbps: int,
+    trim-from: string,
+    trim-to: string,
+    // advanced (empty / 0 / false = automatic)
+    exact-q: string,   // QP (GPU) / CRF (CPU), overrides the steps
+    maxrate: string,   // kb/s
+    bufsize: string,   // kb/s
+    speed: int,        // 0 default, 1 most careful .. 5 fastest
+    pix: int,          // 0 auto, 1 8-bit 4:2:0, 2 10-bit 4:2:0, 3 4:4:4
+    width-px: string,
+    height-px: string,
+    fps-exact: string,
+    gop: string,
+    bframes: string,
+    profile: string,
+    level: string,
+    drop-subs: bool,
+    strip-meta: bool,
+    no-hw-decode: bool,
+    extra: string,     // extra ffmpeg arguments
+    sample-rate: int,  // 0 auto, 44100, 48000, 96000
+    channels: int,     // 0 auto, 1, 2, 6
+    normalize: bool,
+    volume: string,    // dB
+    track: string,     // audio track number, 1-based
+    // fit into a size: what the app may give up
+    fit-down: bool,    // lower resolution (tests a few and keeps the sharpest)
+    fit-fps: bool,     // lower frame rate (to 30 at most)
+    fit-audio: int,    // 0 automatic, 1 mono, 2 no sound, 3 the original (copied), 4 stereo at fit-akbps
+    fit-akbps: int,
+}
+
+// Fit into a size: what may be given up so it fits (shared by the Fit tile and the custom "To a size" mode).
+component FitAllow inherits VerticalLayout {
+    in-out property <CustomOpts> c;
+    in property <bool> trim: true;
+    Muted { text: L.t("Co smí appka ubrat, aby se to vešlo:", "What the app may give up to make it fit:"); font-size: 12.5px; height: 30px; vertical-alignment: bottom; }
+    Row {
+        title: L.t("Nižší rozlišení", "Lower resolution");
+        hint: L.t("Vyzkouší pár velikostí a nechá tu nejostřejší – ostré 720p bývá hezčí než kostičkované 1080p.", "Tries a few sizes and keeps the sharpest - a sharp 720p often beats a blocky 1080p.");
+        Toggle { on: root.c.fit-down; toggled(v) => { root.c.fit-down = v; } }
+    }
+    Row {
+        title: L.t("Méně snímků za sekundu", "Lower frame rate");
+        hint: L.t("60 → 30 fps: na každý snímek zbude dvakrát víc dat.", "60 → 30 fps: every frame gets twice the data.");
+        Toggle { on: root.c.fit-fps; toggled(v) => { root.c.fit-fps = v; } }
+    }
+    Row {
+        title: L.t("Zvuk", "Sound");
+        hint: root.c.fit-audio == 0 ? L.t("Automaticky podle délky: 40–128 kb/s stereo.", "Automatic by length: 40-128 kb/s stereo.")
+            : root.c.fit-audio == 3 ? L.t("Zvuk zůstane, jak je (zkopíruje se); obraz dostane, co zbude.", "The sound stays as it is (copied); the picture gets what is left.")
+            : root.c.fit-audio == 4 ? L.t("Stereo s pevným datovým tokem – i u dlouhého videa.", "Stereo at a fixed bitrate - even for a long video.")
+            : root.c.fit-audio == 1 ? L.t("Mono s polovičním datovým tokem – víc místa obrazu.", "Mono at half the bitrate - more room for the picture.")
+            : L.t("Video bez zvuku – všechno místo dostane obraz.", "No sound - the picture gets all the room.");
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        padding-bottom: 4px;
+        for m[i] in [L.t("Automaticky", "Automatic"), L.t("Původní", "Original"), L.t("Stereo pevně", "Stereo fixed"), "Mono", L.t("Bez zvuku", "None")]: Chip {
+            property <int> mode: [0, 3, 4, 1, 2][i];
+            text: m;
+            selected: root.c.fit-audio == self.mode;
+            clicked => { root.c.fit-audio = self.mode; }
+        }
+    }
+    if root.c.fit-audio == 4: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        padding-bottom: 4px;
+        for k in [48, 64, 96, 128, 160]: Chip {
+            text: k + " kb/s";
+            selected: root.c.fit-akbps == k || (root.c.fit-akbps == 0 && k == 64);
+            clicked => { root.c.fit-akbps = k; }
+        }
+    }
+    if root.trim: Row {
+        title: L.t("Jen část", "Only a part");
+        hint: L.t("Kratší video = víc dat na každou sekundu. Čas jako 1:30.", "A shorter video = more data for every second. Time like 1:30.");
+        Field { text: root.c.trim-from; placeholder: "0:00"; w: 80px; edited(v) => { root.c.trim-from = v; } }
+        Muted { text: "–"; }
+        Field { text: root.c.trim-to; placeholder: L.t("konec", "end"); w: 80px; edited(v) => { root.c.trim-to = v; } }
+    }
+}
+
+// The size in MB with the usual limits as chips.
+component FitSize inherits VerticalLayout {
+    in-out property <string> mb;
+    Row {
+        title: L.t("Velikost", "Size");
+        hint: L.t("Discord 10 MB, e-mail 25 MB. Nikdy víc, když to jde.", "Discord 10 MB, e-mail 25 MB. Never more when it can be done.");
+        Field { text: root.mb; placeholder: "10"; w: 70px; edited(v) => { root.mb = v; } }
+        Label { text: "MB"; font-weight: 700; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        padding-bottom: 4px;
+        for m in [8, 10, 25, 50, 100]: Chip { text: m + " MB"; selected: root.mb == m + ""; clicked => { root.mb = m + ""; } }
+    }
+}
+
+export struct Preset {
+    icon: string,
+    title: string,
+    hint: string,
+    estimate: string, // "≈ 3 Mb/s · asi 48 MB (−85 %)" for the file the dialog is for
+}
+
+export component PresetTile inherits Rectangle {
+    in property <Preset> preset;
+    in property <bool> selected;
+    callback clicked;
+    height: 166px;
+    // Same preferred and min width for every tile, so both columns come out equally wide whatever the text length.
+    horizontal-stretch: 1;
+    min-width: 200px;
+    preferred-width: 200px;
+    border-radius: Theme.radius-l;
+    background: selected ? Theme.accent-soft : ta.has-hover ? Theme.card-hi : Theme.field;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : ta.has-hover ? Theme.accent.transparentize(50%) : Theme.card-border;
+    drop-shadow-color: Theme.accent.transparentize(selected ? 60% : 85%);
+    drop-shadow-blur: selected ? 14px : ta.has-hover ? 6px : 0px;
+    drop-shadow-offset-y: selected || ta.has-hover ? 4px : 0px;
+    animate background, border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    animate drop-shadow-blur, drop-shadow-offset-y { duration: Motion.t-move; easing: Motion.snappy; }
+    property <float> k: ta.pressed ? 0.985 : ta.has-hover ? 1.01 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    VerticalLayout {
+        padding: 18px;
+        spacing: 8px;
+        alignment: start;
+        // Wrapped so the fixed 44 px circle does not cap the tile's width (layouts inherit max-width from children).
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: selected ? Theme.accent : Theme.accent-soft;
+                IconText {
+                    text: preset.icon;
+                    font-size: 22px;
+                    color: selected ? Theme.on-accent : Theme.accent-fg;
+                }
+            }
+        }
+        Label { text: preset.title; font-size: 16px; font-weight: 800; overflow: elide; }
+        Muted { text: preset.hint; font-size: 12.5px; overflow: elide; }
+        if preset.estimate != "": Label { text: preset.estimate; font-size: 12.5px; font-weight: 700; color: Theme.accent-fg; overflow: elide; }
+    }
+    // The check badge pops in from its centre with a little overshoot.
+    Rectangle {
+        property <length> d: root.selected ? 22px : 0px;
+        x: parent.width - 23px - self.d / 2;
+        y: 23px - self.d / 2;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: Theme.accent;
+        animate d { duration: Motion.t-move; easing: Motion.snappy; }
+        if root.selected: IconText { text: Icon.check; font-size: 13px; color: Theme.on-accent; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component QualityPanel inherits VerticalLayout {
+    in property <[Preset]> presets;
+    in-out property <int> preset;
+    in-out property <string> fit-mb: "10";
+    in-out property <int> device; // 0 GPU, 1 CPU
+    in-out property <int> codec;  // 0 H.265, 1 H.264, 2 AV1
+    in-out property <CustomOpts> c;
+    in property <bool> video: true;
+    in property <bool> narrow; // inspector width: one tile per row
+    in-out property <bool> adv;
+    // Steps of the file that win over the same values here ("Trim, Volume"), so nobody wonders why a value is ignored.
+    in property <string> step-note;
+    spacing: 16px;
+    if root.preset != 4 && !root.video: Muted {
+        text: L.t("Tyhle volby jsou pro video. Kvalitu zvuku nebo obrázku nastavíš ve Vlastním nastavení.", "These choices are for video. Set the sound or picture quality in the custom settings.");
+        wrap: word-wrap;
+    }
+    if root.preset != 4 && root.video: HorizontalLayout {
+        spacing: 12px;
+        PresetTile { preset: root.presets[0]; selected: root.preset == 0; clicked => { root.preset = 0; } }
+        PresetTile { preset: root.presets[1]; selected: root.preset == 1; clicked => { root.preset = 1; } }
+    }
+    if root.preset != 4 && root.video: HorizontalLayout {
+        spacing: 12px;
+        PresetTile { preset: root.presets[2]; selected: root.preset == 2; clicked => { root.preset = 2; } }
+        PresetTile { preset: root.presets[3]; selected: root.preset == 3; clicked => { root.preset = 3; } }
+    }
+    // ---- Smaller file and Fit into a size: their own few choices right under the tiles
+    if (root.preset == 1 || root.preset == 2) && root.video: ScrollView {
+        vertical-stretch: 1;
+        min-height: 120px;
+        preferred-height: fitpanel.preferred-height;
+        fitpanel := VerticalLayout {
+        padding-right: 12px; // room for the scroll bar
+        spacing: 0px;
+        if root.preset == 2: FitSize { mb <=> root.fit-mb; }
+        Row {
+            title: L.t("Kodek", "Codec");
+            hint: L.t("H.265 menší, H.264 přehraje všechno, AV1 nejmenší (novější zařízení).", "H.265 smaller, H.264 plays everywhere, AV1 smallest (newer devices).");
+            for name[i] in ["H.265", "H.264", "AV1"]: Chip { text: name; selected: root.codec == i; clicked => { root.codec = i; } }
+        }
+        Row {
+            title: L.t("Kóduje", "Encoder");
+            hint: root.preset == 2 ? L.t("CPU kóduje dvakrát a trefí velikost přesněji; GPU je mnohonásobně rychlejší.", "The CPU encodes twice and hits the size more exactly; the GPU is many times faster.")
+                : L.t("GPU je mnohonásobně rychlejší, CPU dá o kousek lepší obraz.", "The GPU is many times faster, the CPU gives a slightly better picture.");
+            Chip { text: "GPU"; selected: root.device == 0; clicked => { root.device = 0; } }
+            Chip { text: "CPU"; selected: root.device == 1; clicked => { root.device = 1; } }
+        }
+        if root.preset == 2: FitAllow { c <=> root.c; }
+        }
+    }
+    // ---- custom settings: the four tiles fold into a row of small choices, the values open below
+    // Two rows: five titles in one row did not fit the inspector (the last one was cut off).
+    if root.preset == 4 && root.presets.length >= 5: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Chip { text: root.presets[0].title; clicked => { root.preset = 0; } }
+            Chip { text: root.presets[1].title; clicked => { root.preset = 1; } }
+            Chip { text: root.presets[2].title; clicked => { root.preset = 2; } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Chip { text: root.presets[3].title; clicked => { root.preset = 3; } }
+            Chip { text: root.presets[4].title; selected: true; }
+        }
+    }
+    // The values scroll when they do not fit (advanced open on a small window).
+    if root.preset == 4: ScrollView {
+        vertical-stretch: 1;
+        min-height: 160px;
+        preferred-height: panel.preferred-height;
+        panel := VerticalLayout {
+            padding-right: 12px; // room for the scroll bar
+            spacing: 0px;
+            if root.step-note != "": Muted {
+                text: L.t("Kroky souboru mají přednost: ", "The file's steps win: ") + root.step-note + L.t(" – stejné volby tady se nepoužijí.", " - the same values here are not used.");
+                wrap: word-wrap;
+                font-size: 12.5px;
+                color: Theme.warn;
+            }
+            if root.video: Row {
+                title: L.t("Video", "Video");
+                for name[i] in ["H.265", "H.264", "AV1", "VP9"]: Chip { text: name; selected: root.c.vcodec == i; clicked => { root.c.vcodec = i; } }
+                Chip { text: L.t("Kopírovat", "Copy"); selected: root.c.vcodec == 4; clicked => { root.c.vcodec = 4; } }
+            }
+            if root.video && root.c.vcodec != 4: Row {
+                title: L.t("Kóduje", "Encoder");
+                hint: L.t("GPU je mnohonásobně rychlejší, CPU dá při stejné velikosti o kousek lepší obraz.", "The GPU is many times faster, the CPU gives a slightly better picture at the same size.");
+                Chip { text: "GPU"; selected: root.device == 0; clicked => { root.device = 0; } }
+                Chip { text: "CPU"; selected: root.device == 1; clicked => { root.device = 1; } }
+            }
+            if root.video && root.c.vcodec != 4: Row {
+                title: L.t("Řízení", "Rate control");
+                hint: root.c.quality-mode == 0 ? L.t("Stálá kvalita (CQP / CRF) – velikost podle obsahu.", "Constant quality (CQP / CRF) - the size follows the content.")
+                    : root.c.quality-mode == 1 ? L.t("Proměnný datový tok – předvídatelná velikost.", "Variable bitrate - predictable size.")
+                    : root.c.quality-mode == 2 ? L.t("Stálý datový tok – pro streamy a staré přehrávače.", "Constant bitrate - for streams and old players.")
+                    : L.t("Nejlepší obraz, který se vejde do zadané velikosti (zkušební kódování). VP9 se tu kóduje jako AV1.", "The best picture that fits the size (test encodes first). VP9 is encoded as AV1 here.");
+                Chip { text: L.t("Stálá kvalita", "Constant quality"); selected: root.c.quality-mode == 0; clicked => { root.c.quality-mode = 0; } }
+                Chip { text: "VBR"; selected: root.c.quality-mode == 1; clicked => { root.c.quality-mode = 1; } }
+                Chip { text: "CBR"; selected: root.c.quality-mode == 2; clicked => { root.c.quality-mode = 2; } }
+                Chip { text: L.t("Na velikost", "To a size"); selected: root.c.quality-mode == 3; clicked => { root.c.quality-mode = 3; } }
+            }
+            if root.video && root.c.vcodec != 4 && root.c.quality-mode == 3: FitSize { mb <=> root.fit-mb; }
+            if root.video && root.c.vcodec != 4 && root.c.quality-mode == 3: FitAllow { c <=> root.c; trim: false; }
+            if root.video && root.c.vcodec != 4 && root.c.quality-mode == 0: Row {
+                title: L.t("Kvalita", "Quality");
+                hint: root.c.exact-q != "" ? L.t("Přepsáno přesnou hodnotou v Pokročilých.", "Overridden by the exact value in Advanced.") : "";
+                for q[i] in [2, 1, 0, -1, -2]: Chip {
+                    text: q == 2 ? L.t("Nejvyšší", "Highest") : q == 1 ? L.t("Vysoká", "High") : q == 0 ? L.t("Standardní", "Standard") : q == -1 ? L.t("Menší", "Smaller") : L.t("Nejmenší", "Smallest");
+                    selected: root.c.quality == q && root.c.exact-q == "";
+                    clicked => { root.c.quality = q; root.c.exact-q = ""; }
+                }
+            }
+            if root.video && root.c.vcodec != 4 && (root.c.quality-mode == 1 || root.c.quality-mode == 2): Row {
+                title: L.t("Datový tok", "Bitrate");
+                hint: L.t("Prázdné = spočítá se z rozlišení a fps.", "Empty = worked out from resolution and fps.");
+                Field { text: root.c.mbps; placeholder: "auto"; w: 90px; edited(v) => { root.c.mbps = v; } }
+                Label { text: "Mb/s"; font-weight: 700; }
+            }
+            if root.video && root.c.vcodec != 4: Row {
+                title: L.t("Rozlišení", "Resolution");
+                for h[i] in [0, 2160, 1440, 1080, 720, 480]: Chip {
+                    text: h == 0 ? L.t("Původní", "Original") : "\{h}p";
+                    selected: root.c.height == h && root.c.width-px == "" && root.c.height-px == "";
+                    clicked => { root.c.height = h; root.c.width-px = ""; root.c.height-px = ""; }
+                }
+            }
+            if root.video && root.c.vcodec != 4: Row {
+                title: L.t("Snímky/s", "Frame rate");
+                for f[i] in [0, 120, 60, 30, 24]: Chip {
+                    text: f == 0 ? L.t("Původní", "Original") : "\{f}";
+                    selected: root.c.fps == f && root.c.fps-exact == "";
+                    clicked => { root.c.fps = f; root.c.fps-exact = ""; }
+                }
+            }
+            Row {
+                title: L.t("Zvuk", "Audio");
+                hint: root.c.acodec == 0 && root.c.akbps == 0 ? L.t("Auto: zkopíruje se beze ztráty, když to formát dovolí.", "Auto: copied losslessly when the format allows it.") : "";
+                for a[i] in ["Auto", "AAC", "Opus", "MP3", "FLAC"]: Chip { text: a; selected: root.c.acodec == i; clicked => { root.c.acodec = i; } }
+            }
+            if root.c.acodec != 4: Row {
+                title: L.t("Datový tok zvuku", "Audio bitrate");
+                for b[i] in [0, 96, 128, 192, 256, 320]: Chip {
+                    text: b == 0 ? L.t("Auto", "Auto") : "\{b}k";
+                    selected: root.c.akbps == b;
+                    clicked => { root.c.akbps = b; }
+                }
+            }
+            Row {
+                title: L.t("Střih", "Trim");
+                hint: L.t("Čas jako 1:30 nebo 90; prázdné = od začátku / do konce.", "Time like 1:30 or 90; empty = from the start / to the end.");
+                Muted { text: L.t("od", "from"); }
+                Field { text: root.c.trim-from; placeholder: "0:00"; w: 90px; edited(v) => { root.c.trim-from = v; } }
+                Muted { text: L.t("do", "to"); }
+                Field { text: root.c.trim-to; placeholder: L.t("konec", "end"); w: 90px; edited(v) => { root.c.trim-to = v; } }
+            }
+
+            // ---- advanced: every value of the 2.x Advanced mode
+            Rectangle {
+                height: 44px;
+                border-radius: Theme.radius-m;
+                background: ata.has-hover ? Theme.card-hi : transparent;
+                animate background { duration: Motion.t-hover; easing: Motion.ease; }
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    IconText { text: Icon.wrench; font-size: 16px; color: Theme.accent-fg; width: 20px; }
+                    Label { text: L.t("Pokročilé", "Advanced"); font-weight: 800; }
+                    Muted { text: L.t("přesné QP/CRF, rychlost, barvy, GOP, profil, zvukové stopy, vlastní argumenty…", "exact QP/CRF, speed, colours, GOP, profile, audio tracks, custom arguments…"); horizontal-stretch: 1; overflow: elide; }
+                    IconText {
+                        text: Icon.caret-down;
+                        font-size: 14px;
+                        color: Theme.muted;
+                        width: 16px;
+                        transform-rotation: root.adv ? 180deg : 0deg;
+                        animate transform-rotation { duration: Motion.t-move; easing: Motion.snappy; }
+                    }
+                }
+                ata := TouchArea { mouse-cursor: pointer; clicked => { root.adv = !root.adv; } }
+            }
+            if root.adv && root.video && root.c.vcodec != 4: VerticalLayout {
+                Muted { text: L.t("VIDEO", "VIDEO"); font-size: 11.5px; font-weight: 800; height: 26px; vertical-alignment: bottom; }
+                if root.c.quality-mode == 0: Row {
+                    title: L.t("Přesná kvalita", "Exact quality");
+                    hint: L.t("QP na GPU / CRF na CPU, menší číslo = lepší obraz. Přepíše stupně kvality.", "QP on the GPU / CRF on the CPU, lower = better picture. Overrides the quality steps.");
+                    Field { text: root.c.exact-q; placeholder: "auto"; w: 90px; edited(v) => { root.c.exact-q = v; } }
+                }
+                if root.c.quality-mode != 0: Row {
+                    title: L.t("Max. tok / buffer", "Max rate / buffer");
+                    hint: L.t("kb/s; prázdné = automaticky.", "kb/s; empty = automatic.");
+                    Field { text: root.c.maxrate; placeholder: "max"; w: 90px; edited(v) => { root.c.maxrate = v; } }
+                    Field { text: root.c.bufsize; placeholder: "buffer"; w: 90px; edited(v) => { root.c.bufsize = v; } }
+                }
+                Row {
+                    title: L.t("Rychlost enkodéru", "Encoder speed");
+                    hint: L.t("Pomalejší = menší soubor při stejné kvalitě (CPU preset, GPU kvalita).", "Slower = smaller file at the same quality (CPU preset, GPU quality).");
+                    for sp[i] in [0, 1, 2, 3, 4, 5]: Chip {
+                        text: sp == 0 ? L.t("Výchozí", "Default") : sp == 1 ? L.t("Nejpečlivější", "Slowest") : sp == 2 ? L.t("Pečlivá", "Slow") : sp == 3 ? L.t("Střední", "Medium") : sp == 4 ? L.t("Rychlá", "Fast") : L.t("Nejrychlejší", "Fastest");
+                        selected: root.c.speed == sp;
+                        clicked => { root.c.speed = sp; }
+                    }
+                }
+                Row {
+                    title: L.t("Barvy", "Colour");
+                    hint: L.t("10 bitů = plynulejší přechody; 4:4:4 = ostré barevné hrany (horší podpora).", "10-bit = smoother gradients; 4:4:4 = sharp colour edges (less support).");
+                    for px[i] in [L.t("Auto", "Auto"), "8 bit 4:2:0", "10 bit 4:2:0", "4:4:4"]: Chip { text: px; selected: root.c.pix == i; clicked => { root.c.pix = i; } }
+                }
+                Row {
+                    title: L.t("Přesné rozměry", "Exact size");
+                    hint: L.t("Šířka × výška v px; jedna prázdná = dopočítá se z poměru stran.", "Width × height in px; leave one empty to keep the aspect ratio.");
+                    Field { text: root.c.width-px; placeholder: L.t("šířka", "width"); w: 90px; edited(v) => { root.c.width-px = v; } }
+                    Muted { text: "×"; }
+                    Field { text: root.c.height-px; placeholder: L.t("výška", "height"); w: 90px; edited(v) => { root.c.height-px = v; } }
+                }
+                Row {
+                    title: L.t("Přesné fps", "Exact fps");
+                    Field { text: root.c.fps-exact; placeholder: "29.97"; w: 90px; edited(v) => { root.c.fps-exact = v; } }
+                }
+                Row {
+                    title: L.t("GOP / B-snímky", "GOP / B-frames");
+                    hint: L.t("Interval klíčových snímků (snímky) a počet B-snímků; prázdné = výchozí.", "Keyframe interval (frames) and B-frame count; empty = default.");
+                    Field { text: root.c.gop; placeholder: "GOP"; w: 90px; edited(v) => { root.c.gop = v; } }
+                    Field { text: root.c.bframes; placeholder: "B"; w: 70px; edited(v) => { root.c.bframes = v; } }
+                }
+                Row {
+                    title: L.t("Profil / level", "Profile / level");
+                    Field { text: root.c.profile; placeholder: "main"; w: 100px; edited(v) => { root.c.profile = v; } }
+                    Field { text: root.c.level; placeholder: "4.1"; w: 70px; edited(v) => { root.c.level = v; } }
+                }
+                Row {
+                    title: L.t("Titulky", "Subtitles");
+                    hint: L.t("Ponechat titulkové stopy (kde to kontejner umí).", "Keep subtitle tracks (where the container can).");
+                    Toggle { on: !root.c.drop-subs; toggled(v) => { root.c.drop-subs = !v; } }
+                }
+                Row {
+                    title: L.t("Dekódovat na GPU", "Decode on the GPU");
+                    Toggle { on: !root.c.no-hw-decode; toggled(v) => { root.c.no-hw-decode = !v; } }
+                }
+            }
+            if root.adv: VerticalLayout {
+                Muted { text: L.t("ZVUK", "AUDIO"); font-size: 11.5px; font-weight: 800; height: 26px; vertical-alignment: bottom; }
+                Row {
+                    title: L.t("Vzorkování", "Sample rate");
+                    for sr[i] in [0, 44100, 48000, 96000]: Chip {
+                        text: sr == 0 ? L.t("Auto", "Auto") : sr == 44100 ? "44,1 kHz" : sr == 48000 ? "48 kHz" : "96 kHz";
+                        selected: root.c.sample-rate == sr;
+                        clicked => { root.c.sample-rate = sr; }
+                    }
+                }
+                Row {
+                    title: L.t("Kanály", "Channels");
+                    for ch[i] in [0, 1, 2, 6]: Chip {
+                        text: ch == 0 ? L.t("Auto", "Auto") : ch == 1 ? "Mono" : ch == 2 ? "Stereo" : "5.1";
+                        selected: root.c.channels == ch;
+                        clicked => { root.c.channels = ch; }
+                    }
+                }
+                Row {
+                    title: L.t("Hlasitost", "Loudness");
+                    hint: L.t("Normalizace na stejnou hlasitost (EBU R128) a/nebo zesílení v dB.", "Normalise to a common loudness (EBU R128) and/or gain in dB.");
+                    Muted { text: L.t("normalizovat", "normalise"); }
+                    Toggle { on: root.c.normalize; toggled(v) => { root.c.normalize = v; } }
+                    Field { text: root.c.volume; placeholder: "± dB"; w: 80px; edited(v) => { root.c.volume = v; } }
+                }
+                Row {
+                    title: L.t("Zvuková stopa", "Audio track");
+                    hint: L.t("Číslo stopy (1, 2…); prázdné = výchozí.", "Track number (1, 2…); empty = default.");
+                    Field { text: root.c.track; placeholder: L.t("výchozí", "default"); w: 90px; edited(v) => { root.c.track = v; } }
+                }
+            }
+            if root.adv: VerticalLayout {
+                Muted { text: L.t("OSTATNÍ", "OTHER"); font-size: 11.5px; font-weight: 800; height: 26px; vertical-alignment: bottom; }
+                Row {
+                    title: L.t("Odstranit metadata", "Remove metadata");
+                    hint: L.t("Jen u tohohle souboru (celkově v Nastavení).", "For this file only (for all in Settings).");
+                    Toggle { on: root.c.strip-meta; toggled(v) => { root.c.strip-meta = v; } }
+                }
+                Row {
+                    title: L.t("Vlastní argumenty ffmpeg", "Custom ffmpeg arguments");
+                    hint: L.t("Přidají se na konec příkazu, např. -tune film.", "Added at the end of the command, e.g. -tune film.");
+                    Field { text: root.c.extra; placeholder: "-x265-params …"; w: 260px; edited(v) => { root.c.extra = v; } }
+                }
+            }
+        }
+    }
+    if root.preset == 4 && root.presets.length > 4 && root.presets[4].estimate != "": Label {
+        text: root.presets[4].estimate;
+        font-weight: 700;
+        font-size: 13px;
+        color: Theme.accent-fg;
+        horizontal-alignment: right;
+    }
+    if root.preset != 4: Rectangle {
+        height: 44px;
+        border-radius: Theme.radius-m;
+        background: cta.has-hover ? Theme.card-hi : transparent;
+        animate background { duration: Motion.t-hover; easing: Motion.ease; }
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 10px;
+            IconText { text: Icon.sliders; font-size: 17px; color: Theme.muted; width: 20px; }
+            Label { text: L.t("Vlastní nastavení", "Custom settings"); font-weight: 700; }
+            Muted { text: L.t("kodek, bitrate, rozlišení, fps, zvuk…", "codec, bitrate, resolution, fps, audio…"); horizontal-stretch: 1; }
+            IconText { text: Icon.caret-down; font-size: 14px; color: Theme.muted; width: 16px; }
+        }
+        cta := TouchArea { mouse-cursor: pointer; clicked => { root.preset = 4; } }
+    }
+}

@@ -1,0 +1,291 @@
+// Tools page: PDF tools. Tiles choose the tool, the panel below takes files and the tool's few settings.
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Icon, L, Motion } from "theme.slint";
+import { Card, Button, Chip, Label, Muted, IconText, RoundButton, Progress, Field } from "components.slint";
+
+export struct ToolsView {
+    tool: int,            // 0 merge / to PDF, 1 split, 2 pages, 3 rotate, 4 optimise, 5 password, 6 stamp
+    files: [string],      // file names, in order
+    running: bool,
+    progress: float,
+    status: string,
+    failed: bool,
+    has-result: bool,
+}
+
+// What the panel's fields hold when Run is pressed.
+export struct ToolForm {
+    name: string,
+    merge: bool,
+    split-mode: int,
+    every: string,
+    ranges: string,
+    page-mode: int,
+    spec: string,
+    angle: int,
+    linearize: bool,
+    pw-mode: int,
+    pw: string,
+    pw2: string,
+    numbers: bool,
+    num-pos: int,
+    wm-text: string,
+    flatten: bool,
+    open-pw: string,      // password of a locked PDF (every tool but Password)
+}
+
+component ToolTile inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> selected;
+    callback clicked;
+    height: 118px;
+    horizontal-stretch: 1;
+    min-width: 150px;
+    preferred-width: 150px;
+    border-radius: Theme.radius-l;
+    background: selected ? Theme.accent-soft : ta.pressed ? Theme.card-hi.darker(6%) : ta.has-hover ? Theme.card-hi : Theme.card;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : ta.has-hover ? Theme.accent.transparentize(50%) : Theme.card-border;
+    drop-shadow-color: Theme.accent.transparentize(selected ? 60% : 85%);
+    drop-shadow-blur: selected ? 14px : ta.has-hover ? 6px : 0px;
+    drop-shadow-offset-y: selected || ta.has-hover ? 4px : 0px;
+    animate background, border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    animate drop-shadow-blur, drop-shadow-offset-y { duration: Motion.t-move; easing: Motion.snappy; }
+    property <float> k: ta.pressed ? 0.985 : ta.has-hover ? 1.01 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    VerticalLayout {
+        padding: 18px;
+        padding-top: 16px;
+        spacing: 6px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
+                background: selected ? Theme.accent : Theme.accent-soft;
+                IconText {
+                    text: root.icon;
+                    font-size: 18px;
+                    color: selected ? Theme.on-accent : Theme.accent-fg;
+                }
+            }
+        }
+        Label { text: root.title; font-weight: 800; font-size: 14.5px; overflow: elide; }
+        Muted { text: root.hint; font-size: 12px; overflow: elide; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+
+export component ToolsPage inherits VerticalLayout {
+    in property <ToolsView> v;
+    in-out property <string> name;
+    in-out property <bool> merge: true;
+    in-out property <string> every: "1";
+    in-out property <string> ranges;
+    in-out property <int> split-mode;   // 0 every N pages, 1 ranges
+    in-out property <string> spec;
+    in-out property <int> page-mode;    // 0 keep, 1 delete, 2 odd, 3 even, 4 reverse
+    in-out property <int> angle: 90;
+    in-out property <bool> linearize: true;
+    in-out property <int> pw-mode;      // 0 add, 1 remove
+    in-out property <string> pw;
+    in-out property <string> pw2;
+    in-out property <bool> numbers: true;
+    in-out property <int> num-pos;      // 0 bottom centre, 1 bottom right
+    in-out property <string> wm-text;
+    in-out property <bool> flatten;
+    in-out property <string> open-pw;
+    callback pick-tool(int);
+    callback cancel;
+    callback add-files;
+    callback remove(int);
+    callback move(int, int);            // index, -1 up / +1 down
+    callback clear;
+    callback run(ToolForm);
+    callback open-result;
+    callback reveal-result;
+    spacing: 14px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        ToolTile { icon: Icon.plus; title: L.t("Spojit do PDF", "Merge into PDF"); hint: L.t("PDF, obrázky, dokumenty", "PDFs, images, documents"); selected: v.tool == 0; clicked => { root.pick-tool(0); } }
+        ToolTile { icon: Icon.arrow-right; title: L.t("Rozdělit", "Split"); hint: L.t("Po stranách nebo rozsazích", "By pages or ranges"); selected: v.tool == 1; clicked => { root.pick-tool(1); } }
+        ToolTile { icon: Icon.doc; title: L.t("Stránky", "Pages"); hint: L.t("Vybrat, smazat, obrátit", "Keep, delete, reverse"); selected: v.tool == 2; clicked => { root.pick-tool(2); } }
+        ToolTile { icon: Icon.spinner; title: L.t("Otočit", "Rotate"); hint: "90°, 180°, 270°"; selected: v.tool == 3; clicked => { root.pick-tool(3); } }
+        ToolTile { icon: Icon.compress; title: L.t("Zmenšit PDF", "Shrink PDF"); hint: L.t("Optimalizace pro web", "Optimise for the web"); selected: v.tool == 4; clicked => { root.pick-tool(4); } }
+        ToolTile { icon: Icon.info; title: L.t("Heslo", "Password"); hint: L.t("Přidat nebo odebrat", "Add or remove"); selected: v.tool == 5; clicked => { root.pick-tool(5); } }
+        ToolTile { icon: Icon.doc; title: L.t("Čísla a vodoznak", "Numbers, watermark"); hint: L.t("Čísla stránek, text, zploštit", "Page numbers, text, flatten"); selected: v.tool == 6; clicked => { root.pick-tool(6); } }
+    }
+
+    Card {
+        vertical-stretch: 1;
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            // ---- files
+            HorizontalLayout {
+                spacing: 10px;
+                Label {
+                    text: v.tool == 0 ? L.t("Soubory (v tomhle pořadí)", "Files (in this order)") : L.t("Soubor PDF", "PDF file");
+                    font-size: 16px;
+                    font-weight: 800;
+                    horizontal-stretch: 1;
+                }
+                Button { text: L.t("Přidat", "Add"); icon: Icon.plus; small: true; clicked => { root.add-files(); } }
+                if v.files.length > 0: Button { text: L.t("Vyčistit", "Clear"); small: true; clicked => { root.clear(); } }
+            }
+            if v.files.length == 0: Rectangle {
+                height: 90px;
+                border-radius: Theme.radius-m;
+                border-width: 1px;
+                border-color: Theme.card-border;
+                background: Theme.field;
+                Muted {
+                    text: v.tool == 0 ? L.t("Přetáhni sem PDF, obrázky nebo dokumenty – spojí se do jednoho PDF.", "Drop PDFs, images or documents here - they become one PDF.") : L.t("Přetáhni sem PDF.", "Drop a PDF here.");
+                    horizontal-alignment: center;
+                }
+            }
+            if v.files.length > 0: ScrollView {
+                height: min(220px, v.files.length * 42px + 4px);
+                VerticalLayout {
+                    for f[i] in v.files: Rectangle {
+                        height: 42px;
+                        border-radius: Theme.radius-s;
+                        background: Math.mod(i, 2) == 0 ? transparent : Theme.card-hi.transparentize(50%);
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 4px;
+                            padding-top: 5px;
+                            padding-bottom: 5px;
+                            spacing: 6px;
+                            Muted { text: "\{i + 1}."; width: 26px; }
+                            Label { text: f; horizontal-stretch: 1; overflow: elide; }
+                            if v.tool == 0 && i < v.files.length - 1: RoundButton { icon: Icon.caret-down; size: 32px; clicked => { root.move(i, 1); } }
+                            RoundButton { icon: Icon.close; size: 32px; clicked => { root.remove(i); } }
+                        }
+                    }
+                }
+            }
+
+            // ---- tool settings
+            if v.tool == 0: HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Chip { text: L.t("Jedno PDF", "One PDF"); selected: root.merge; border-width: 1px; border-color: Theme.card-border; clicked => { root.merge = true; } }
+                Chip { text: L.t("Každý zvlášť", "Each separately"); selected: !root.merge; border-width: 1px; border-color: Theme.card-border; clicked => { root.merge = false; } }
+                if root.merge: Muted { text: L.t("Název:", "Name:"); }
+                if root.merge: Field { text <=> root.name; placeholder: L.t("Spojeno", "Merged"); w: 220px; }
+            }
+            if v.tool == 1: HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Chip { text: L.t("Po N stranách", "Every N pages"); selected: root.split-mode == 0; border-width: 1px; border-color: Theme.card-border; clicked => { root.split-mode = 0; } }
+                Chip { text: L.t("Podle rozsahů", "By ranges"); selected: root.split-mode == 1; border-width: 1px; border-color: Theme.card-border; clicked => { root.split-mode = 1; } }
+                if root.split-mode == 0: Field { text <=> root.every; placeholder: "1"; w: 80px; }
+                if root.split-mode == 1: Field { text <=> root.ranges; placeholder: "1-3; 4-10; 11-z"; w: 240px; }
+            }
+            if v.tool == 2: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for m[i] in [L.t("Ponechat", "Keep"), L.t("Smazat", "Delete"), L.t("Liché", "Odd"), L.t("Sudé", "Even"), L.t("Obrátit pořadí", "Reverse order")]: Chip {
+                    text: m;
+                    selected: root.page-mode == i;
+                    border-width: 1px;
+                    border-color: Theme.card-border;
+                    clicked => { root.page-mode = i; }
+                }
+                if root.page-mode <= 1: Field { text <=> root.spec; placeholder: L.t("např. 1-3, 5, 8-z", "e.g. 1-3, 5, 8-z"); w: 200px; }
+            }
+            if v.tool == 3: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for a in [90, 180, 270]: Chip {
+                    text: "\{a}°";
+                    selected: root.angle == a;
+                    border-width: 1px;
+                    border-color: Theme.card-border;
+                    clicked => { root.angle = a; }
+                }
+                Field { text <=> root.spec; placeholder: L.t("stránky (prázdné = všechny)", "pages (empty = all)"); w: 240px; }
+            }
+            if v.tool == 4: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Chip { text: L.t("Optimalizovat pro web", "Optimise for the web"); selected: root.linearize; border-width: 1px; border-color: Theme.card-border; clicked => { root.linearize = !root.linearize; } }
+                Muted { text: L.t("Zkomprimuje strukturu PDF; obrázky zůstanou beze ztráty.", "Compresses the PDF structure; images stay lossless."); }
+            }
+            if v.tool == 5: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Chip { text: L.t("Přidat heslo", "Add password"); selected: root.pw-mode == 0; border-width: 1px; border-color: Theme.card-border; clicked => { root.pw-mode = 0; } }
+                Chip { text: L.t("Odebrat heslo", "Remove password"); selected: root.pw-mode == 1; border-width: 1px; border-color: Theme.card-border; clicked => { root.pw-mode = 1; } }
+                Field { text <=> root.pw; placeholder: root.pw-mode == 0 ? L.t("heslo pro otevření", "password to open") : L.t("současné heslo", "current password"); password: true; w: 200px; }
+                if root.pw-mode == 0: Field { text <=> root.pw2; placeholder: L.t("heslo vlastníka (nepovinné)", "owner password (optional)"); password: true; w: 220px; }
+            }
+
+            if v.tool == 6: VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Chip { text: L.t("Čísla stránek", "Page numbers"); selected: root.numbers; border-width: 1px; border-color: Theme.card-border; clicked => { root.numbers = !root.numbers; } }
+                    if root.numbers: Chip { text: L.t("Dole uprostřed", "Bottom centre"); selected: root.num-pos == 0; border-width: 1px; border-color: Theme.card-border; clicked => { root.num-pos = 0; } }
+                    if root.numbers: Chip { text: L.t("Dole vpravo", "Bottom right"); selected: root.num-pos == 1; border-width: 1px; border-color: Theme.card-border; clicked => { root.num-pos = 1; } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Muted { text: L.t("Vodoznak:", "Watermark:"); vertical-alignment: center; }
+                    Field { text <=> root.wm-text; placeholder: L.t("např. DŮVĚRNÉ (prázdné = bez)", "e.g. CONFIDENTIAL (empty = none)"); w: 280px; }
+                    Chip { text: L.t("Zploštit formuláře a poznámky", "Flatten forms and notes"); selected: root.flatten; border-width: 1px; border-color: Theme.card-border; clicked => { root.flatten = !root.flatten; } }
+                }
+                Muted { text: L.t("Vodoznak je šedý a průhledný přes úhlopříčku. Písmena č, ř, ě… vestavěné PDF písmo neumí – napíšou se bez háčku.", "The watermark is grey and see-through, along the diagonal. Letters outside Western European ones are written without accents (built-in PDF font)."); font-size: 12px; wrap: word-wrap; }
+            }
+
+            if v.tool != 0 && v.tool != 5: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Muted { text: L.t("Zamčené PDF:", "Locked PDF:"); vertical-alignment: center; }
+                Field { text <=> root.open-pw; placeholder: L.t("heslo (jen když je zamčené)", "password (only if it is locked)"); password: true; w: 240px; }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            // ---- run and result
+            if v.running: Progress { value: v.progress; }
+            if v.status != "": HorizontalLayout {
+                spacing: 8px;
+                IconText { text: v.running ? Icon.spinner : v.failed ? Icon.error : Icon.check-circle; font-size: 16px; color: v.failed ? Theme.bad : v.running ? Theme.accent-fg : Theme.good; width: 18px; }
+                Muted { text: v.status; color: v.failed ? Theme.bad : Theme.muted; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                if v.running: Button { text: L.t("Zastavit", "Stop"); icon: Icon.close; small: true; clicked => { root.cancel(); } }
+                if v.has-result: Button { text: L.t("Otevřít", "Open"); icon: Icon.open-out; small: true; clicked => { root.open-result(); } }
+                if v.has-result: Button { text: L.t("Ve složce", "Show in folder"); icon: Icon.folder; small: true; clicked => { root.reveal-result(); } }
+                Button {
+                    text: v.tool == 0 ? L.t("Spojit", "Merge") : v.tool == 1 ? L.t("Rozdělit", "Split") : v.tool == 2 ? L.t("Upravit stránky", "Edit pages") : v.tool == 3 ? L.t("Otočit", "Rotate") : v.tool == 4 ? L.t("Zmenšit", "Shrink") : v.tool == 6 ? L.t("Označit", "Stamp") : root.pw-mode == 0 ? L.t("Zamknout", "Lock") : L.t("Odemknout", "Unlock");
+                    icon: Icon.play;
+                    primary: true;
+                    enabled: v.files.length > 0 && !v.running;
+                    clicked => {
+                        root.run({
+                            name: root.name, merge: root.merge, split-mode: root.split-mode, every: root.every, ranges: root.ranges,
+                            page-mode: root.page-mode, spec: root.spec, angle: root.angle, linearize: root.linearize,
+                            pw-mode: root.pw-mode, pw: root.pw, pw2: root.pw2,
+                            numbers: root.numbers, num-pos: root.num-pos, wm-text: root.wm-text, flatten: root.flatten, open-pw: root.open-pw,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}

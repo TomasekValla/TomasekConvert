@@ -18,6 +18,7 @@ fn kind_style(k: Kind) -> (&'static str, Color32) {
         Kind::Pdf => (ph::FILE_PDF, Color32::from_rgb(255, 170, 110)),
         Kind::Archive | Kind::Folder => (ph::FILE_ZIP, Color32::from_rgb(255, 215, 120)),
         Kind::Subtitle => (ph::SUBTITLES, Color32::from_rgb(120, 220, 230)),
+        Kind::Office => (ph::PRESENTATION_CHART, Color32::from_rgb(240, 150, 90)),
         Kind::Other => (ph::QUESTION, Color32::GRAY),
     }
 }
@@ -34,6 +35,7 @@ fn class_heading(c: Class) -> &'static str {
         Class::Archive => tr!("Archivy", "Archives"),
         Class::Subtitle => tr!("Titulky", "Subtitles"),
         Class::Text => tr!("Text", "Text"),
+        Class::Office => "Office",
     }
 }
 
@@ -46,7 +48,10 @@ fn meta_line(it: &Item) -> String {
         if let Some(v) = p.video() {
             meta.push_str(&format!(" · {} {}×{}", v.codec.to_uppercase(), v.width, v.height));
             if v.fps > 0.0 {
-                meta.push_str(&format!(" @ {} fps", format!("{:.3}", v.fps).trim_end_matches('0').trim_end_matches('.')));
+                meta.push_str(&format!(
+                    " @ {} fps",
+                    format!("{:.3}", v.fps).trim_end_matches('0').trim_end_matches('.')
+                ));
             }
             if !v.pix_fmt.is_empty() {
                 meta.push_str(&format!(" · {} ({}-bit)", v.pix_fmt, v.bit_depth));
@@ -59,7 +64,14 @@ fn meta_line(it: &Item) -> String {
             }
         }
         if let Some(a) = p.audio_streams().next() {
-            meta.push_str(&format!(" · {} {} {} Hz {}{}", tr!("zvuk", "audio"), a.codec.to_uppercase(), a.sample_rate, a.channels, tr!("kan.", "ch")));
+            meta.push_str(&format!(
+                " · {} {} {} Hz {}{}",
+                tr!("zvuk", "audio"),
+                a.codec.to_uppercase(),
+                a.sample_rate,
+                a.channels,
+                tr!("kan.", "ch")
+            ));
             if !a.depth_label().is_empty() {
                 meta.push_str(&format!(" {}", a.depth_label()));
             }
@@ -87,12 +99,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     app.convert_all();
                 }
             });
-            if app.any_running() && ghost_button(ui, &format!("{}  {}", ph::STOP, tr!("Zrušit vše", "Cancel all"))).clicked() {
+            if app.any_running()
+                && ghost_button(ui, &format!("{}  {}", ph::STOP, tr!("Zrušit vše", "Cancel all"))).clicked()
+            {
                 app.cancel_all();
             }
             if ghost_button(ui, &format!("{}  {}", ph::BROOM, tr!("Vyčistit hotové", "Clear finished"))).clicked() {
                 let tasks = &app.tasks;
-                app.items.retain(|i| !i.task.and_then(|t| tasks.get(&t)).map(|t| matches!(t.state, TaskState::Done(..))).unwrap_or(false));
+                app.items.retain(|i| {
+                    !i.task.and_then(|t| tasks.get(&t)).map(|t| matches!(t.state, TaskState::Done(..))).unwrap_or(false)
+                });
             }
             ui.separator();
             ui.label(muted(tr!("Výstup:", "Output:")));
@@ -102,7 +118,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
             if chip(ui, !app.settings.same_dir, tr!("Vlastní složka", "Custom folder")).clicked() {
                 if app.settings.out_dir.is_empty() {
-                    if let Some(d) = rfd::FileDialog::new().set_title(tr!("Výstupní složka", "Output folder")).pick_folder() {
+                    if let Some(d) =
+                        rfd::FileDialog::new().set_title(tr!("Výstupní složka", "Output folder")).pick_folder()
+                    {
                         app.settings.out_dir = d.to_string_lossy().to_string();
                         app.settings.same_dir = false;
                     }
@@ -113,8 +131,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
             if !app.settings.same_dir {
                 ui.label(muted(app.settings.out_dir.clone()).size(12.5));
-                if ui.button(ph::FOLDER_OPEN).on_hover_text(tr!("Změnit výstupní složku", "Change output folder")).clicked() {
-                    if let Some(d) = rfd::FileDialog::new().set_title(tr!("Výstupní složka", "Output folder")).pick_folder() {
+                if ui
+                    .button(ph::FOLDER_OPEN)
+                    .on_hover_text(tr!("Změnit výstupní složku", "Change output folder"))
+                    .clicked()
+                {
+                    if let Some(d) =
+                        rfd::FileDialog::new().set_title(tr!("Výstupní složka", "Output folder")).pick_folder()
+                    {
                         app.settings.out_dir = d.to_string_lossy().to_string();
                         app.settings.save();
                     }
@@ -130,7 +154,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.add_space(30.0);
                 ui.label(RichText::new(ph::TRAY).size(48.0).color(muted_c()));
                 ui.label(RichText::new(tr!("Fronta je prázdná", "The queue is empty")).font(bold(22.0)));
-                ui.label(muted(tr!("Přetáhni sem soubory nebo je přidej tlačítkem nahoře.", "Drop files here or add them with the button above.")));
+                ui.label(muted(tr!(
+                    "Přetáhni sem soubory nebo je přidej tlačítkem nahoře.",
+                    "Drop files here or add them with the button above."
+                )));
                 ui.add_space(30.0);
             });
         });
@@ -177,7 +204,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                             .show_ui(ui, |ui| {
                                 // pevná velikost okna: dřív se při hledání smrsklo na pár pixelů
                                 ui.set_min_width(340.0);
-                                let r = ui.add(egui::TextEdit::singleline(filter).hint_text(tr!("Hledat formát…", "Search formats…")).desired_width(f32::INFINITY));
+                                let r = ui.add(
+                                    egui::TextEdit::singleline(filter)
+                                        .hint_text(tr!("Hledat formát…", "Search formats…"))
+                                        .desired_width(f32::INFINITY),
+                                );
                                 if !ui.data(|d| d.get_temp::<bool>(focus_flag).unwrap_or(false)) {
                                     r.request_focus();
                                     ui.data_mut(|d| d.insert_temp(focus_flag, true));
@@ -185,27 +216,37 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                                 let q = filter.to_lowercase();
                                 // výška podle okna aplikace: v malém okně se vejde, ve velkém je seznam dost vysoký
                                 let list_h = (ui.ctx().content_rect().height() * 0.5).clamp(240.0, 440.0);
-                                egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
-                                    let mut last: Option<Class> = None;
-                                    let mut shown = 0;
-                                    for (i, f) in targets.iter().enumerate() {
-                                        if !q.is_empty() && !f.ext.contains(&q) && !f.name.to_lowercase().contains(&q) {
-                                            continue;
+                                egui::ScrollArea::vertical()
+                                    .max_height(list_h)
+                                    .min_scrolled_height(list_h)
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        let mut last: Option<Class> = None;
+                                        let mut shown = 0;
+                                        for (i, f) in targets.iter().enumerate() {
+                                            if !q.is_empty()
+                                                && !f.ext.contains(&q)
+                                                && !f.name.to_lowercase().contains(&q)
+                                            {
+                                                continue;
+                                            }
+                                            shown += 1;
+                                            if last != Some(f.class) {
+                                                last = Some(f.class);
+                                                ui.label(muted(class_heading(f.class)).size(12.0));
+                                            }
+                                            if ui
+                                                .selectable_label(*sel == i, format!(".{}  {}", f.ext, f.name))
+                                                .clicked()
+                                            {
+                                                *sel = i;
+                                                ui.close();
+                                            }
                                         }
-                                        shown += 1;
-                                        if last != Some(f.class) {
-                                            last = Some(f.class);
-                                            ui.label(muted(class_heading(f.class)).size(12.0));
+                                        if shown == 0 {
+                                            ui.label(muted(tr!("Nic nenalezeno", "No match")));
                                         }
-                                        if ui.selectable_label(*sel == i, format!(".{}  {}", f.ext, f.name)).clicked() {
-                                            *sel = i;
-                                            ui.close();
-                                        }
-                                    }
-                                    if shown == 0 {
-                                        ui.label(muted(tr!("Nic nenalezeno", "No match")));
-                                    }
-                                });
+                                    });
                             });
                         if cb.inner.is_none() {
                             // okno je zavřené -> příště začni s prázdným hledáním a znovu zaostři pole
@@ -214,7 +255,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                         ui.label(muted(ph::ARROW_RIGHT));
                     } else if it.fmt().is_none() && !running {
-                        ui.label(RichText::new(tr!("Tenhle formát zatím neumím", "This format is not supported yet")).color(warn()));
+                        ui.label(
+                            RichText::new(tr!("Tenhle formát zatím neumím", "This format is not supported yet"))
+                                .color(warn()),
+                        );
                     }
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.add(egui::Label::new(RichText::new(&it.name).font(bold(16.0))).truncate());
@@ -270,6 +314,7 @@ fn scope_label(k: Option<Kind>) -> &'static str {
         Some(Kind::Archive) => tr!("Archivy", "Archives"),
         Some(Kind::Folder) => tr!("Složky", "Folders"),
         Some(Kind::Subtitle) => tr!("Titulky", "Subtitles"),
+        Some(Kind::Office) => "Office",
         Some(Kind::Other) => tr!("Ostatní", "Other"),
     }
 }
@@ -282,7 +327,11 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
             kinds.push(it.kind);
         }
     }
-    let scopes: Vec<Option<Kind>> = if kinds.len() > 1 { std::iter::once(None).chain(kinds.iter().map(|k| Some(*k))).collect() } else { vec![None] };
+    let scopes: Vec<Option<Kind>> = if kinds.len() > 1 {
+        std::iter::once(None).chain(kinds.iter().map(|k| Some(*k))).collect()
+    } else {
+        vec![None]
+    };
 
     // pro každý rozsah: kandidátní formáty (ext, název, počet souborů, kolik jich ho má vybraných)
     struct Scope {
@@ -292,7 +341,8 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
     }
     let mut data: Vec<Scope> = Vec::new();
     for sc in &scopes {
-        let items: Vec<&Item> = app.items.iter().filter(|i| sc.map_or(true, |k| i.kind == k) && !i.targets.is_empty()).collect();
+        let items: Vec<&Item> =
+            app.items.iter().filter(|i| sc.is_none_or(|k| i.kind == k) && !i.targets.is_empty()).collect();
         if items.is_empty() {
             continue;
         }
@@ -314,7 +364,10 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
                 }
             }
         }
-        const PRIO: [&str; 18] = ["pdf", "png", "jpg", "webp", "mp4", "mkv", "mp3", "flac", "wav", "opus", "md", "docx", "html", "txt", "zip", "7z", "avif", "gif"];
+        const PRIO: [&str; 18] = [
+            "pdf", "png", "jpg", "webp", "mp4", "mkv", "mp3", "flac", "wav", "opus", "md", "docx", "html", "txt",
+            "zip", "7z", "avif", "gif",
+        ];
         let prio = |e: &str| PRIO.iter().position(|p| *p == e).unwrap_or(usize::MAX);
         cand.sort_by(|a, b| b.2.cmp(&a.2).then(prio(&a.0).cmp(&prio(&b.0))));
         data.push(Scope { kind: *sc, total: items.len(), cand });
@@ -324,7 +377,10 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
         .items
         .iter()
         .enumerate()
-        .filter(|(_, i)| matches!(i.kind, Kind::Image | Kind::Document | Kind::Pdf) && i.fmt().map(|f| f.ext == "pdf").unwrap_or(false))
+        .filter(|(_, i)| {
+            matches!(i.kind, Kind::Image | Kind::Document | Kind::Pdf)
+                && i.fmt().map(|f| f.ext == "pdf").unwrap_or(false)
+        })
         .map(|(n, _)| n)
         .collect();
 
@@ -335,32 +391,54 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.set_max_width(ui.available_width());
         heading_small(ui, &format!("{}  {}", ph::STACK, tr!("Hromadně: převést na…", "Batch: convert all to…")));
-        ui.label(muted(tr!("Klikni na formát a nastaví se u všech souborů, které ho umí. Např. obrázky + dokumenty → PDF.", "Click a format to set it for every file that supports it – e.g. images + documents → PDF.")).size(12.5));
+        ui.label(
+            muted(tr!(
+                "Klikni na formát a nastaví se u všech souborů, které ho umí. Např. obrázky + dokumenty → PDF.",
+                "Click a format to set it for every file that supports it – e.g. images + documents → PDF."
+            ))
+            .size(12.5),
+        );
         for sc in &data {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(format!("{} ({})", scope_label(sc.kind), sc.total)).font(bold(13.5)));
                 for (ext, name, n, selected) in sc.cand.iter().take(14) {
                     let all = *selected == sc.total;
                     let label = if *n < sc.total { format!(".{ext}  {n}/{}", sc.total) } else { format!(".{ext}") };
-                    if chip(ui, all, &label).on_hover_text(trf!("{name} – umí {n} z {} souborů", "{name} – supported by {n} of {} files", sc.total)).clicked() {
+                    if chip(ui, all, &label)
+                        .on_hover_text(trf!(
+                            "{name} – umí {n} z {} souborů",
+                            "{name} – supported by {n} of {} files",
+                            sc.total
+                        ))
+                        .clicked()
+                    {
                         apply = Some((sc.kind, ext.clone()));
                     }
                 }
                 if sc.cand.len() > 14 {
                     ui.menu_button(tr!("Další…", "More…"), |ui| {
-                        ui.add(egui::TextEdit::singleline(batch_filter).hint_text(tr!("Hledat formát…", "Search formats…")).desired_width(180.0));
+                        ui.add(
+                            egui::TextEdit::singleline(batch_filter)
+                                .hint_text(tr!("Hledat formát…", "Search formats…"))
+                                .desired_width(180.0),
+                        );
                         let q = batch_filter.to_lowercase();
-                        egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() * 0.5).clamp(240.0, 440.0)).show(ui, |ui| {
-                            for (ext, name, n, _) in &sc.cand {
-                                if !q.is_empty() && !ext.contains(&q) && !name.to_lowercase().contains(&q) {
-                                    continue;
+                        egui::ScrollArea::vertical()
+                            .max_height((ui.ctx().content_rect().height() * 0.5).clamp(240.0, 440.0))
+                            .show(ui, |ui| {
+                                for (ext, name, n, _) in &sc.cand {
+                                    if !q.is_empty() && !ext.contains(&q) && !name.to_lowercase().contains(&q) {
+                                        continue;
+                                    }
+                                    if ui
+                                        .selectable_label(false, format!(".{ext}  {name}  ({n}/{})", sc.total))
+                                        .clicked()
+                                    {
+                                        apply = Some((sc.kind, ext.clone()));
+                                        ui.close();
+                                    }
                                 }
-                                if ui.selectable_label(false, format!(".{ext}  {name}  ({n}/{})", sc.total)).clicked() {
-                                    apply = Some((sc.kind, ext.clone()));
-                                    ui.close();
-                                }
-                            }
-                        });
+                            });
                     });
                 }
             });
@@ -368,10 +446,18 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
         if pdf_items.len() >= 2 {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(trf!("{} souborů míří do PDF", "{} files going to PDF", pdf_items.len())).font(bold(13.5)));
+                ui.label(
+                    RichText::new(trf!("{} souborů míří do PDF", "{} files going to PDF", pdf_items.len()))
+                        .font(bold(13.5)),
+                );
                 ui.label(muted(tr!("Název:", "Name:")));
                 ui.add(egui::TextEdit::singleline(merge_name).desired_width(180.0));
-                if primary_button(ui, &format!("{}  {}", ph::FILES, tr!("Sloučit do jednoho PDF", "Merge into one PDF"))).clicked() {
+                if primary_button(
+                    ui,
+                    &format!("{}  {}", ph::FILES, tr!("Sloučit do jednoho PDF", "Merge into one PDF")),
+                )
+                .clicked()
+                {
                     do_merge = true;
                 }
             });
@@ -384,7 +470,7 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
     });
 
     if let Some((scope, ext)) = apply {
-        for it in app.items.iter_mut().filter(|i| scope.map_or(true, |k| i.kind == k)) {
+        for it in app.items.iter_mut().filter(|i| scope.is_none_or(|k| i.kind == k)) {
             if it.task.and_then(|t| app.tasks.get(&t)).map(|t| t.running()).unwrap_or(false) {
                 continue;
             }
@@ -401,11 +487,20 @@ fn batch_card(app: &mut App, ui: &mut Ui) {
             inputs: pdf_items.iter().map(|i| app.items[*i].path.clone()).collect(),
             merge: true,
             out_dir,
-            name: if app.merge_name.trim().is_empty() { tr!("Sloučené", "Merged").into() } else { app.merge_name.trim().to_string() },
+            name: if app.merge_name.trim().is_empty() {
+                tr!("Sloučené", "Merged").into()
+            } else {
+                app.merge_name.trim().to_string()
+            },
             opts: app.items[pdf_items[0]].opts.clone(),
             si: app.si.clone(),
         };
-        let meta = TaskMeta { name: trf!("{} souborů", "{} files", pdf_items.len()), from: tr!("různé", "mixed").into(), to: "pdf".into(), kind: tr!("Sloučení do PDF", "Merge to PDF").into() };
+        let meta = TaskMeta {
+            name: trf!("{} souborů", "{} files", pdf_items.len()),
+            from: tr!("různé", "mixed").into(),
+            to: "pdf".into(),
+            kind: tr!("Sloučení do PDF", "Merge to PDF").into(),
+        };
         app.merge_task = Some(app.start_task(meta, move |ctx| crate::pdfops::run(ctx, task)));
     }
 }

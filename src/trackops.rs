@@ -44,14 +44,65 @@ fn single_video_only(ext: &str) -> bool {
 }
 
 /// Povolené kodeky v kontejneru (jen to, co `-c copy` opravdu zapíše a běžné přehrávače přehrají).
-fn codec_ok(st: &Stream, ext: &str) -> bool {
+pub(crate) fn codec_ok(st: &Stream, ext: &str) -> bool {
     let c = st.codec.as_str();
     match (st.kind, ext) {
         (_, "mkv" | "mka" | "mks") => true,
-        (StreamKind::Video, "mp4" | "m4v") => matches!(c, "h264" | "hevc" | "av1" | "mpeg4" | "mpeg2video" | "mpeg1video" | "vp9" | "h263" | "mjpeg" | "png" | "jpeg2000"),
-        (StreamKind::Video, "mov") => matches!(c, "h264" | "hevc" | "av1" | "mpeg4" | "mpeg2video" | "mpeg1video" | "vp9" | "h263" | "mjpeg" | "png" | "jpeg2000" | "prores" | "dnxhd" | "qtrle" | "rawvideo" | "dvvideo" | "cfhd"),
-        (StreamKind::Audio, "mp4" | "m4v") => matches!(c, "aac" | "mp3" | "mp2" | "ac3" | "eac3" | "alac" | "opus" | "flac" | "dts" | "amr_nb" | "amr_wb"),
-        (StreamKind::Audio, "mov") => matches!(c, "aac" | "mp3" | "mp2" | "ac3" | "eac3" | "alac" | "opus" | "flac" | "dts" | "amr_nb" | "amr_wb" | "qdm2") || c.starts_with("pcm_") || c.starts_with("adpcm_ima_qt"),
+        (StreamKind::Video, "mp4" | "m4v") => matches!(
+            c,
+            "h264"
+                | "hevc"
+                | "av1"
+                | "mpeg4"
+                | "mpeg2video"
+                | "mpeg1video"
+                | "vp9"
+                | "h263"
+                | "mjpeg"
+                | "png"
+                | "jpeg2000"
+        ),
+        (StreamKind::Video, "mov") => matches!(
+            c,
+            "h264"
+                | "hevc"
+                | "av1"
+                | "mpeg4"
+                | "mpeg2video"
+                | "mpeg1video"
+                | "vp9"
+                | "h263"
+                | "mjpeg"
+                | "png"
+                | "jpeg2000"
+                | "prores"
+                | "dnxhd"
+                | "qtrle"
+                | "rawvideo"
+                | "dvvideo"
+                | "cfhd"
+        ),
+        (StreamKind::Audio, "mp4" | "m4v") => {
+            matches!(c, "aac" | "mp3" | "mp2" | "ac3" | "eac3" | "alac" | "opus" | "flac" | "dts" | "amr_nb" | "amr_wb")
+        }
+        (StreamKind::Audio, "mov") => {
+            matches!(
+                c,
+                "aac"
+                    | "mp3"
+                    | "mp2"
+                    | "ac3"
+                    | "eac3"
+                    | "alac"
+                    | "opus"
+                    | "flac"
+                    | "dts"
+                    | "amr_nb"
+                    | "amr_wb"
+                    | "qdm2"
+            ) || c.starts_with("pcm_")
+                || c.starts_with("adpcm_ima_qt")
+        }
         (StreamKind::Video, "webm") => matches!(c, "vp8" | "vp9" | "av1"),
         (StreamKind::Audio, "webm") => matches!(c, "opus" | "vorbis"),
         (StreamKind::Video, "ts") => matches!(c, "h264" | "hevc" | "mpeg2video" | "mpeg1video" | "mpeg4" | "vc1"),
@@ -66,7 +117,9 @@ fn container_ok(st: &Stream, ext: &str) -> bool {
     let mp4 = matches!(ext, "mp4" | "mov" | "m4v");
     match st.kind {
         StreamKind::Attachment | StreamKind::Data => mkv,
-        StreamKind::Subtitle => !((mp4 && !st.is_text_sub()) || matches!(ext, "avi" | "flv" | "wmv" | "webm" | "ts" | "mka" | "mp3")),
+        StreamKind::Subtitle => {
+            !((mp4 && !st.is_text_sub()) || matches!(ext, "avi" | "flv" | "wmv" | "webm" | "ts" | "mka" | "mp3"))
+        }
         StreamKind::Video => !matches!(ext, "mka" | "mks") && !(st.attached_pic && matches!(ext, "webm" | "ts")),
         StreamKind::Audio => !matches!(ext, "mks"),
     }
@@ -166,18 +219,37 @@ pub fn remux(ctx: &JobCtx, t: RemuxTask) -> Res<Outcome> {
     args.extend([s("-ignore_unknown")]);
     args.push(part.to_string_lossy().to_string());
     let total = Some(t.probe.duration).filter(|d| *d > 0.0);
-    let r = ffmpeg::run_plain(ctx, {
-        let mut a = args;
-        a.shrink_to_fit();
-        a
-    }, total);
+    let r = ffmpeg::run_plain(
+        ctx,
+        {
+            let mut a = args;
+            a.shrink_to_fit();
+            a
+        },
+        total,
+    );
     if let Err(e) = r {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
     finish_part(&part, &out)?;
-    let detail = if skipped > 0 { trf!("bez překódování · {skipped} stop vynecháno (nejdou do {})", "no re-encoding · {skipped} tracks skipped (not allowed in {})", ext.to_uppercase()) } else { tr!("bez překódování (stream copy)", "no re-encoding (stream copy)").into() };
-    Ok(Outcome { outputs: vec![out.clone()], bytes_in: path_size(&t.input), bytes_out: path_size(&out), engine: Engine::Cpu, detail, media_secs: t.probe.duration })
+    let detail = if skipped > 0 {
+        trf!(
+            "bez překódování · {skipped} stop vynecháno (nejdou do {})",
+            "no re-encoding · {skipped} tracks skipped (not allowed in {})",
+            ext.to_uppercase()
+        )
+    } else {
+        tr!("bez překódování (stream copy)", "no re-encoding (stream copy)").into()
+    };
+    Ok(Outcome {
+        outputs: vec![out.clone()],
+        bytes_in: path_size(&t.input),
+        bytes_out: path_size(&out),
+        engine: Engine::Cpu,
+        detail,
+        media_secs: t.probe.duration,
+    })
 }
 
 pub struct ExtractTask {
@@ -249,7 +321,12 @@ pub fn extract_track(ctx: &JobCtx, t: ExtractTask) -> Res<Outcome> {
         if !out.exists() {
             return Err(tr!("Přílohu se nepodařilo vytáhnout", "Could not extract the attachment").into());
         }
-        return Ok(Outcome::simple(vec![out.clone()], path_size(&t.input), path_size(&out), tr!("příloha", "attachment")));
+        return Ok(Outcome::simple(
+            vec![out.clone()],
+            path_size(&t.input),
+            path_size(&out),
+            tr!("příloha", "attachment"),
+        ));
     }
     let ext = track_ext(st, t.subs_to_srt);
     let tag = match st.kind {
@@ -273,5 +350,12 @@ pub fn extract_track(ctx: &JobCtx, t: ExtractTask) -> Res<Outcome> {
         return Err(e);
     }
     finish_part(&part, &out)?;
-    Ok(Outcome { outputs: vec![out.clone()], bytes_in: path_size(&t.input), bytes_out: path_size(&out), engine: Engine::Cpu, detail: trf!("stopa #{} · {}", "track #{} · {}", st.index, st.headline()), media_secs: t.duration })
+    Ok(Outcome {
+        outputs: vec![out.clone()],
+        bytes_in: path_size(&t.input),
+        bytes_out: path_size(&out),
+        engine: Engine::Cpu,
+        detail: trf!("stopa #{} · {}", "track #{} · {}", st.index, st.headline()),
+        media_secs: t.duration,
+    })
 }

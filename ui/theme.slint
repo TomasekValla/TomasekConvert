@@ -1,0 +1,105 @@
+// Colours and type for both themes. Never hard-code colours in components: use Theme.*.
+// The look follows the 2.x app (vert.sh-like): accent gradient background with fine diagonal lines, soft cards.
+
+export global Theme {
+    in-out property <bool> dark: true;
+    in-out property <color> accent: #A855F7;
+
+    // text on top of the accent colour
+    out property <color> on-accent: #ffffff;
+
+    out property <color> bg-top: dark ? accent.mix(#16141c, 22%) : accent.mix(#ffffff, 16%);
+    out property <color> bg-bottom: dark ? accent.mix(#100f15, 6%) : accent.mix(#f6f4fa, 6%);
+    out property <color> lines: dark ? #ffffff10 : #ffffff90;
+
+    out property <color> card: dark ? #2b2a31ee : #ffffffee;
+    out property <color> card-hi: dark ? #36353dee : #f4eefcee;
+    out property <color> card-border: dark ? #ffffff12 : #d8d0e6;
+    out property <color> field: dark ? #1f1e25 : #ffffff;
+    out property <color> text: dark ? #f4f0f8 : #1e162a;
+    out property <color> muted: dark ? #b6aebc : #5c526c;
+    out property <color> faint: dark ? #8a8292 : #8a8098;
+    out property <color> good: dark ? #78e1a0 : #10763a;
+    out property <color> bad: dark ? #ff808a : #ba1c30;
+    out property <color> warn: dark ? #ffc86e : #965600;
+    out property <color> accent-fg: dark ? accent.brighter(35%) : accent.darker(25%);
+    out property <color> accent-soft: dark ? accent.transparentize(78%) : accent.transparentize(86%);
+    out property <color> shadow: dark ? #00000070 : #5a3c8030;
+    out property <color> scrim: dark ? #00000080 : #2a1d3a40;
+
+    out property <length> radius-xl: 28px;
+    out property <length> radius-l: 20px;
+    out property <length> radius-m: 14px;
+    out property <length> radius-s: 10px;
+
+    out property <string> font: "Segoe UI";
+    out property <string> icons: "Phosphor";
+}
+
+// Motion: springs with a small overshoot for things that move, a soft ease-out for colours and fades.
+// (Not exported to Rust: easing properties cannot be part of the public API.)
+export global Motion {
+    // Physical springs like SwiftUI: the duration is the response, the number the bounce. They keep their velocity
+    // when retargeted (hover in and out quickly and the motion stays continuous).
+    out property <easing> snappy: spring(0.1);    // default: quick, a barely visible settle
+    // Small things that are pushed (buttons, chips, knobs, dots): a quick ease-out, no spring. Slint's springs take
+    // the duration as their period and settle over several of them, which felt like waiting (owner, 2026-11-30).
+    out property <easing> bouncy: cubic-bezier(0.2, 0.8, 0.2, 1);
+    out property <easing> smooth: spring(0);      // big things: sheets and dialogs
+    out property <easing> ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    out property <duration> t-move: 340ms;
+    out property <duration> t-press: 140ms;
+    out property <duration> t-fade: 160ms;
+    out property <duration> t-hover: 120ms;
+}
+
+// UI language: L.t("česky", "english") picks the text (same idea as tr! in Rust). Rust sets L.en.
+export global L {
+    in-out property <bool> en: true;
+    pure public function t(cs: string, en-text: string) -> string {
+        return L.en ? en-text : cs;
+    }
+}
+
+// Icon code points of the Phosphor font (regular).
+export global Icon {
+    out property <string> upload: "\u{E4C0}";
+    out property <string> film: "\u{E792}";
+    out property <string> wave: "\u{E802}";
+    out property <string> image: "\u{E2CA}";
+    out property <string> doc: "\u{E23A}";
+    out property <string> pdf: "\u{E702}";
+    out property <string> zip: "\u{E958}";
+    out property <string> slides: "\u{E656}";
+    out property <string> table: "\u{E476}";
+    out property <string> subs: "\u{E1A8}";
+    out property <string> arrow-right: "\u{E06C}";
+    out property <string> caret-down: "\u{E136}";
+    out property <string> close: "\u{E4F6}";
+    out property <string> check: "\u{E182}";
+    out property <string> check-circle: "\u{E184}";
+    out property <string> folder-open: "\u{E256}";
+    out property <string> gear: "\u{E272}";
+    out property <string> sliders: "\u{E434}";
+    out property <string> moon: "\u{E330}";
+    out property <string> sun: "\u{E472}";
+    out property <string> play: "\u{E3D0}";
+    out property <string> search: "\u{E30C}";
+    out property <string> wrench: "\u{E5D4}";
+    out property <string> download: "\u{E20C}";
+    out property <string> warning: "\u{E4E0}";
+    out property <string> error: "\u{E4E2}";
+    out property <string> spinner: "\u{EB44}";
+    out property <string> plus: "\u{E3D4}";
+    out property <string> trash: "\u{E4A6}";
+    out property <string> info: "\u{E2CE}";
+    out property <string> folder: "\u{E24A}";
+    out property <string> open-out: "\u{E5DE}";
+    out property <string> file: "\u{E230}";
+    out property <string> stop: "\u{E46C}";
+    out property <string> sparkle: "\u{E6A2}";
+    out property <string> bolt: "\u{E2DE}";
+    out property <string> compress: "\u{E09A}";
+    out property <string> target: "\u{E47C}";
+    out property <string> devices: "\u{EBA4}";
+}

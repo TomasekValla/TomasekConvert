@@ -43,4 +43,8 @@ PLIST
 
 # ad-hoc podpis (bez Apple Developer účtu; při prvním spuštění: pravé tlačítko → Otevřít)
 codesign --force --deep -s - "$APP" || true
-hdiutil create -volname "TomasekConvert" -srcfolder "$APP" -ov -format UDZO "$OUT"
+# The usual DMG layout: the app and a link to Applications next to it (drag to install; the install script copies it).
+STAGE="dist/dmg"; rm -rf "$STAGE"; mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"; ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "TomasekConvert" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
+rm -rf "$STAGE"

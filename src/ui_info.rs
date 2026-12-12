@@ -44,12 +44,26 @@ fn kv(ui: &mut Ui, k: &str, v: impl Into<String>) {
 }
 
 fn info_text(name: &str, p: &Probe) -> String {
-    let mut t = trf!("{name}\nKontejner: {} ({})\nDélka: {}\nVelikost: {}\nCelkový bitrate: {}\n", "{name}\nContainer: {} ({})\nDuration: {}\nSize: {}\nOverall bitrate: {}\n", p.format_name, p.format_long, fmt_dur(p.duration), fmt_bytes(p.size), fmt_bitrate(p.bit_rate));
+    let mut t = trf!(
+        "{name}\nKontejner: {} ({})\nDélka: {}\nVelikost: {}\nCelkový bitrate: {}\n",
+        "{name}\nContainer: {} ({})\nDuration: {}\nSize: {}\nOverall bitrate: {}\n",
+        p.format_name,
+        p.format_long,
+        fmt_dur(p.duration),
+        fmt_bytes(p.size),
+        fmt_bitrate(p.bit_rate)
+    );
     for s in &p.streams {
         t.push_str(&format!("\n#{} {} – {}", s.index, s.kind.label(), s.headline()));
         match s.kind {
             StreamKind::Video => {
-                t.push_str(&format!("\n   profil: {} · pix_fmt: {} · {}-bit · bitrate: {}", s.profile, s.pix_fmt, s.bit_depth, fmt_bitrate(s.bit_rate)));
+                t.push_str(&format!(
+                    "\n   profil: {} · pix_fmt: {} · {}-bit · bitrate: {}",
+                    s.profile,
+                    s.pix_fmt,
+                    s.bit_depth,
+                    fmt_bitrate(s.bit_rate)
+                ));
                 if !s.hdr.is_empty() {
                     t.push_str(&format!(" · {}", s.hdr));
                 }
@@ -89,7 +103,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             load = rfd::FileDialog::new().set_title(tr!("Vyber soubor", "Select a file")).pick_file();
         }
     });
-    ui.label(muted(tr!("Přetáhni sem libovolný soubor – video, audio, obrázek… – a uvidíš všechno, co ffprobe zjistí.", "Drop any file here – video, audio, image… – and see everything ffprobe finds.")));
+    ui.label(muted(tr!(
+        "Přetáhni sem libovolný soubor – video, audio, obrázek… – a uvidíš všechno, co ffprobe zjistí.",
+        "Drop any file here – video, audio, image… – and see everything ffprobe finds."
+    )));
     ui.add_space(6.0);
 
     let Some(path) = page.path.clone() else {
@@ -167,7 +184,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     }
                 });
                 if let Some(e) = &page.error {
-                    ui.label(muted(tr!("ffprobe tenhle typ souboru nepřečetl (u dokumentů a archivů je to normální).", "ffprobe could not read this file type (normal for documents and archives).")).size(12.5));
+                    ui.label(
+                        muted(tr!(
+                            "ffprobe tenhle typ souboru nepřečetl (u dokumentů a archivů je to normální).",
+                            "ffprobe could not read this file type (normal for documents and archives)."
+                        ))
+                        .size(12.5),
+                    );
                     egui::CollapsingHeader::new(tr!("Chyba ffprobe", "ffprobe error")).show(ui, |ui| {
                         ui.label(RichText::new(e.clone()).monospace().size(12.0));
                     });
@@ -193,7 +216,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             // ── přehledové dlaždice ──
             let cols = if ui.available_width() > 900.0 { 5 } else { 2 };
             let tiles = [
-                (ph::PACKAGE, if p.format_long.is_empty() { p.format_name.clone() } else { p.format_name.split(',').next().unwrap_or("").to_string() }, tr!("kontejner", "container")),
+                (
+                    ph::PACKAGE,
+                    if p.format_long.is_empty() {
+                        p.format_name.clone()
+                    } else {
+                        p.format_name.split(',').next().unwrap_or("").to_string()
+                    },
+                    tr!("kontejner", "container"),
+                ),
                 (ph::TIMER, fmt_dur(p.duration), tr!("délka", "duration")),
                 (ph::DATABASE, fmt_bytes(p.size.max(page.size)), tr!("velikost", "size")),
                 (ph::GAUGE, fmt_bitrate(p.bit_rate), tr!("celkový bitrate", "overall bitrate")),
@@ -232,7 +263,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         badge(ui, ic, col, 30.0);
-                        ui.label(RichText::new(trf!("Stopa #{} · {}", "Track #{} · {}", s.index, s.kind.label())).font(bold(16.0)));
+                        ui.label(
+                            RichText::new(trf!("Stopa #{} · {}", "Track #{} · {}", s.index, s.kind.label()))
+                                .font(bold(16.0)),
+                        );
                         ui.label(muted(s.headline()));
                         if s.default {
                             pill_tag(ui, tr!("výchozí", "default"), good());
@@ -245,24 +279,59 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                     });
                     egui::Grid::new(("stream", s.index)).num_columns(4).spacing([24.0, 6.0]).show(ui, |ui| {
-                        let mut pairs: Vec<(&str, String)> = vec![(tr!("Kodek", "Codec"), if s.codec_long.is_empty() { s.codec.clone() } else { s.codec_long.clone() }), (tr!("Profil", "Profile"), s.profile.clone())];
+                        let mut pairs: Vec<(&str, String)> = vec![
+                            (
+                                tr!("Kodek", "Codec"),
+                                if s.codec_long.is_empty() { s.codec.clone() } else { s.codec_long.clone() },
+                            ),
+                            (tr!("Profil", "Profile"), s.profile.clone()),
+                        ];
                         match s.kind {
                             StreamKind::Video => {
-                                pairs.push((tr!("Rozlišení", "Resolution"), if s.width > 0 { format!("{}×{}", s.width, s.height) } else { String::new() }));
-                                pairs.push(("FPS", if s.fps > 0.0 { format!("{:.3}", s.fps).trim_end_matches('0').trim_end_matches('.').to_string() } else { String::new() }));
+                                pairs.push((
+                                    tr!("Rozlišení", "Resolution"),
+                                    if s.width > 0 { format!("{}×{}", s.width, s.height) } else { String::new() },
+                                ));
+                                pairs.push((
+                                    "FPS",
+                                    if s.fps > 0.0 {
+                                        format!("{:.3}", s.fps).trim_end_matches('0').trim_end_matches('.').to_string()
+                                    } else {
+                                        String::new()
+                                    },
+                                ));
                                 pairs.push(("Pixel format", s.pix_fmt.clone()));
-                                pairs.push((tr!("Bitová hloubka", "Bit depth"), if s.bit_depth > 0 { format!("{}-bit", s.bit_depth) } else { String::new() }));
+                                pairs.push((
+                                    tr!("Bitová hloubka", "Bit depth"),
+                                    if s.bit_depth > 0 { format!("{}-bit", s.bit_depth) } else { String::new() },
+                                ));
                                 pairs.push((tr!("Barevný prostor", "Colour space"), s.color_space.clone()));
                                 pairs.push((tr!("Přenosová funkce", "Transfer function"), s.color_transfer.clone()));
                                 pairs.push(("Primaries", s.color_primaries.clone()));
                                 pairs.push((tr!("Rozsah", "Range"), s.color_range.clone()));
                                 pairs.push(("HDR", s.hdr.clone()));
-                                pairs.push((tr!("Snímků", "Frames"), if s.nb_frames > 0 { s.nb_frames.to_string() } else { String::new() }));
+                                pairs.push((
+                                    tr!("Snímků", "Frames"),
+                                    if s.nb_frames > 0 { s.nb_frames.to_string() } else { String::new() },
+                                ));
                             }
                             StreamKind::Audio => {
-                                pairs.push((tr!("Kanály", "Channels"), if s.channels > 0 { format!("{} ({})", s.channels, s.channel_layout) } else { String::new() }));
-                                pairs.push((tr!("Vzorkování", "Sample rate"), if s.sample_rate > 0 { format!("{} Hz", s.sample_rate) } else { String::new() }));
-                                pairs.push((tr!("Bitová hloubka", "Bit depth"), if s.bit_depth > 0 { format!("{}-bit", s.bit_depth) } else { String::new() }));
+                                pairs.push((
+                                    tr!("Kanály", "Channels"),
+                                    if s.channels > 0 {
+                                        format!("{} ({})", s.channels, s.channel_layout)
+                                    } else {
+                                        String::new()
+                                    },
+                                ));
+                                pairs.push((
+                                    tr!("Vzorkování", "Sample rate"),
+                                    if s.sample_rate > 0 { format!("{} Hz", s.sample_rate) } else { String::new() },
+                                ));
+                                pairs.push((
+                                    tr!("Bitová hloubka", "Bit depth"),
+                                    if s.bit_depth > 0 { format!("{}-bit", s.bit_depth) } else { String::new() },
+                                ));
                             }
                             StreamKind::Attachment => {
                                 pairs.push((tr!("Soubor", "File"), s.filename.clone()));
@@ -273,8 +342,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         pairs.push(("Bitrate", if s.bit_rate > 0 { fmt_bitrate(s.bit_rate) } else { String::new() }));
                         pairs.push((tr!("Jazyk", "Language"), s.lang.clone()));
                         pairs.push((tr!("Název", "Title"), s.title.clone()));
-                        pairs.push((tr!("Délka", "Duration"), if s.duration > 0.0 { fmt_dur(s.duration) } else { String::new() }));
-                        let pairs: Vec<_> = pairs.into_iter().filter(|(_, v)| !v.is_empty() && v != "unknown").collect();
+                        pairs.push((
+                            tr!("Délka", "Duration"),
+                            if s.duration > 0.0 { fmt_dur(s.duration) } else { String::new() },
+                        ));
+                        let pairs: Vec<_> =
+                            pairs.into_iter().filter(|(_, v)| !v.is_empty() && v != "unknown").collect();
                         for (i, (k, v)) in pairs.iter().enumerate() {
                             ui.label(muted(k.to_string()).size(13.0));
                             ui.label(RichText::new(v.clone()).font(bold(13.5)));
@@ -290,7 +363,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             if !p.chapters.is_empty() {
                 card(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    heading_small(ui, &trf!("{}  Kapitoly ({})", "{}  Chapters ({})", ph::LIST_BULLETS, p.chapters.len()));
+                    heading_small(
+                        ui,
+                        &trf!("{}  Kapitoly ({})", "{}  Chapters ({})", ph::LIST_BULLETS, p.chapters.len()),
+                    );
                     egui::ScrollArea::vertical().id_salt("chapters").max_height(220.0).show(ui, |ui| {
                         for c in &p.chapters {
                             ui.horizontal(|ui| {

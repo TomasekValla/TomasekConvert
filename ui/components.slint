@@ -1,0 +1,237 @@
+// Building blocks in the TomasekConvert look: pills, cards, icon badges, buttons.
+import { Theme, Icon, Motion } from "theme.slint";
+
+export component IconText inherits Text {
+    font-family: Theme.icons;
+    color: Theme.text;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+}
+
+// Accent-gradient background with the fine diagonal lines of vert.sh.
+export component Backdrop inherits Rectangle {
+    background: @linear-gradient(180deg, Theme.bg-top 0%, Theme.bg-bottom 100%);
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: Theme.lines;
+        stroke-width: 1px;
+        commands: "M 10 0 L 34 100 M 30 0 L 52 100 M 64 0 L 88 100";
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <length> pad: 20px;
+    border-radius: Theme.radius-l;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.shadow;
+}
+
+// Round coloured icon (file kinds).
+export component Badge inherits Rectangle {
+    in property <string> icon;
+    in property <color> tint: Theme.accent;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: tint;
+    IconText {
+        text: icon;
+        font-size: size * 0.5;
+        color: #1e1628;
+    }
+}
+
+// Primary (filled accent) or ghost (card-coloured) pill button with an optional icon.
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> primary: false;
+    in property <bool> small: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: small ? 32px : 40px;
+    min-width: layout.preferred-width;
+    border-radius: self.height / 2;
+    background: !enabled ? Theme.card-hi
+        : primary ? (ta.pressed ? Theme.accent.darker(12%) : ta.has-hover ? Theme.accent.brighter(10%) : Theme.accent)
+        : (ta.pressed ? Theme.card-hi.darker(8%) : ta.has-hover ? Theme.card-hi : Theme.card);
+    border-width: primary ? 0px : 1px;
+    border-color: ta.has-hover && !primary ? Theme.accent.transparentize(55%) : Theme.card-border;
+    opacity: enabled ? 1 : 0.6;
+    // Apple-like: a little bigger under the pointer, squeezed while pressed, springing back on release.
+    property <float> k: !enabled ? 1 : ta.pressed ? 0.97 : ta.has-hover ? 1.02 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    // Hover lifts the button (longer, softer shadow), a press pushes it back down.
+    drop-shadow-color: primary ? Theme.accent.transparentize(ta.has-hover ? 45% : 70%) : Theme.shadow.transparentize(40%);
+    drop-shadow-blur: !enabled ? 0px : ta.pressed ? 2px : ta.has-hover ? (primary ? 12px : 6px) : (primary ? 6px : 0px);
+    drop-shadow-offset-y: ta.pressed ? 0px : ta.has-hover ? 4px : 2px;
+    animate background, border-color { duration: Motion.t-hover; easing: Motion.ease; }
+    animate drop-shadow-blur, drop-shadow-offset-y, drop-shadow-color { duration: Motion.t-move; easing: Motion.snappy; }
+    layout := HorizontalLayout {
+        padding-left: small ? 12px : 18px;
+        padding-right: small ? 12px : 18px;
+        spacing: 8px;
+        alignment: center;
+        if icon != "": IconText {
+            text: icon;
+            font-size: small ? 15px : 17px;
+            color: primary ? Theme.on-accent : Theme.text;
+        }
+        if text != "": Text {
+            text: root.text;
+            font-family: Theme.font;
+            font-size: small ? 13px : 14.5px;
+            font-weight: 700;
+            color: primary ? Theme.on-accent : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Round icon-only button (remove, options, theme switch).
+export component RoundButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tooltip;
+    in property <length> size: 36px;
+    in property <bool> active: false;
+    callback clicked;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: active ? Theme.accent-soft : ta.pressed ? Theme.card-hi.darker(10%) : ta.has-hover ? Theme.card-hi : transparent;
+    animate background { duration: Motion.t-hover; easing: Motion.ease; }
+    property <float> k: ta.pressed ? 0.92 : ta.has-hover ? 1.05 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    IconText {
+        text: icon;
+        font-size: size * 0.48;
+        color: active || ta.has-hover ? Theme.accent-fg : Theme.muted;
+        animate color { duration: Motion.t-hover; easing: Motion.ease; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Selectable chip (presets, nav items).
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    callback clicked;
+    height: 36px;
+    min-width: lay.preferred-width;
+    border-radius: 18px;
+    background: selected ? (ta.pressed ? Theme.accent.darker(10%) : Theme.accent) : ta.pressed ? Theme.card-hi.darker(8%) : ta.has-hover ? Theme.card-hi : transparent;
+    border-width: selected ? 0px : 1px;
+    border-color: ta.has-hover && !selected ? Theme.accent.transparentize(55%) : Theme.card-border;
+    property <float> k: ta.pressed ? 0.96 : ta.has-hover ? 1.02 : 1;
+    animate k { duration: Motion.t-press; easing: Motion.bouncy; }
+    transform-scale: self.k * 100%;
+    // A chosen chip glows a little, like a lit key.
+    drop-shadow-color: Theme.accent.transparentize(65%);
+    drop-shadow-blur: selected ? 6px : 0px;
+    drop-shadow-offset-y: selected ? 2px : 0px;
+    animate background, border-color { duration: Motion.t-fade; easing: Motion.ease; }
+    animate drop-shadow-blur, drop-shadow-offset-y { duration: Motion.t-move; easing: Motion.snappy; }
+    lay := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+        if icon != "": IconText {
+            text: icon;
+            font-size: 16px;
+            color: selected ? Theme.on-accent : Theme.text;
+        }
+        Text {
+            text: root.text;
+            font-family: Theme.font;
+            font-size: 14px;
+            font-weight: 700;
+            color: selected ? Theme.on-accent : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Label inherits Text {
+    font-family: Theme.font;
+    color: Theme.text;
+    font-size: 14px;
+    vertical-alignment: center;
+}
+
+export component Muted inherits Text {
+    font-family: Theme.font;
+    color: Theme.muted;
+    font-size: 13px;
+    vertical-alignment: center;
+}
+
+// Thin progress bar with the accent colour.
+export component Progress inherits Rectangle {
+    in property <float> value; // 0..1
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.card-hi;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: parent.height;
+        border-radius: 3px;
+        background: @linear-gradient(90deg, Theme.accent 0%, Theme.accent.brighter(25%) 100%);
+        animate width { duration: 320ms; easing: Motion.ease; }
+    }
+}
+
+// Pill-shaped text field; `edited` reports every change (for values kept in structs).
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <length> w: 160px;
+    in property <bool> password;
+    in property <bool> enabled: true;
+    callback edited(string);
+    width: w;
+    height: 36px;
+    border-radius: 18px;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.card-border;
+    opacity: enabled ? 1 : 0.5;
+    animate border-color { duration: Motion.t-hover; easing: Motion.ease; }
+    input := TextInput {
+        x: 14px;
+        width: parent.width - 28px;
+        text <=> root.text;
+        enabled: root.enabled;
+        input-type: root.password ? InputType.password : InputType.text;
+        font-family: Theme.font;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+        edited => { root.edited(self.text); }
+    }
+    if root.text == "": Muted { x: 14px; text: root.placeholder; }
+}
