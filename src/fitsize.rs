@@ -972,7 +972,7 @@ mod real {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let src = d.join("clip.mp4");
-        let ok = std::process::Command::new("ffmpeg")
+        let ok = std::process::Command::new(crate::tools::test_bin("ffmpeg"))
             .args([
                 "-v",
                 "error",

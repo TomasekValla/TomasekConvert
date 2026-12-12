@@ -20,7 +20,8 @@ copyright text to the UI. It is a recommendation, not legal advice.
 1. Keep every user-visible string bilingual with `tr!("česky", "english")` / `trf!`. English is the default language.
 2. Don't add a dependency that needs a system library unless it is optional per platform. Minimum Rust: 1.89.
 3. Run `cargo check --no-default-features` and `cargo test --no-default-features -- --test-threads=1` before finishing
-   (needs `ffmpeg pandoc qpdf` in PATH; `imagemagick` is optional; for PDF tests set `TC_PDFIUM=/path/to/libpdfium.so`).
+   (needs recent `ffmpeg` 7+, `pandoc` 3+, `qpdf` 11+ and `typst` in PATH; `imagemagick` is optional; for PDF tests set
+   `TC_PDFIUM=/path/to/libpdfium.so`). Plain `cargo test` uses the bundled tools instead, as CI does.
 4. UI changes: keep Basic mode simple, put every raw value in Advanced mode, add an ⓘ tooltip (`row_t`) to each option.
    Show the *real* source value (`dv_u32_src` / `dv_f32_src`) instead of the word "Source" wherever a probe exists.
 5. Colours: never hard-code them. Use the palette functions in `theme.rs` (`card_c()`, `muted_c()`, `good()`, `bad()`,

@@ -120,3 +120,18 @@ fn extract(name: &str, blob: &[u8], root: &Path) -> Option<PathBuf> {
     fs::write(dir.join(".ok"), b"1").ok()?;
     Some(dir)
 }
+
+/// Tests that run a tool directly (to make inputs or measure outputs) use the same binary as the app:
+/// the bundled one when it is built in, otherwise the one from PATH.
+#[cfg(test)]
+pub fn test_bin(name: &str) -> PathBuf {
+    static TOOLS: std::sync::OnceLock<Tools> = std::sync::OnceLock::new();
+    let t = TOOLS.get_or_init(|| Tools::prepare(|_| {}));
+    let p = match name {
+        "ffmpeg" => &t.ffmpeg,
+        "ffprobe" => &t.ffprobe,
+        "pandoc" => &t.pandoc,
+        _ => &None,
+    };
+    p.clone().unwrap_or_else(|| PathBuf::from(name))
+}

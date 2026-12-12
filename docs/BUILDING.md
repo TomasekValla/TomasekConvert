@@ -51,12 +51,14 @@ Behind a firewall? Put the downloaded archives into `vendor-cache/<os>-<arch>/do
 ## Tests
 
 ```bash
-cargo test --no-default-features -- --test-threads=1
+cargo test -- --test-threads=1                         # with the bundled tools (what CI runs)
+cargo test --no-default-features -- --test-threads=1   # with the tools from PATH
 ```
 
 The integration tests (`src/selftest.rs`) run real conversions: video / audio / image / document / archive / PDF
-operations, track remuxing, cancelling, progress, GPU → CPU fallback. They need `ffmpeg`, `pandoc`, `qpdf` and
-`imagemagick` in `PATH` (and optionally `typst` and `TC_PDFIUM`). GPU encoders cannot be tested without hardware; their
+operations, track remuxing, cancelling, progress, GPU → CPU fallback. Without the bundled tools they need recent
+`ffmpeg` (7+), `pandoc` (3+), `qpdf` (11+), `typst` and `imagemagick` in `PATH` (and `TC_PDFIUM` for the PDF
+renderer); older distro packages, e.g. on Ubuntu 22.04, lack options the app uses. GPU encoders cannot be tested without hardware; their
 command lines are unit-tested and their option names are verified against `ffmpeg -h encoder=…`.
 
 ## Debug shortcuts

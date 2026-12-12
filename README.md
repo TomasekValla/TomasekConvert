@@ -87,7 +87,7 @@ See [docs/BUILDING.md](docs/BUILDING.md). Short version:
 ```bash
 cargo build --release          # downloads and embeds the tools on first build (~500 MB, cached in vendor-cache/)
 cargo build --release --no-default-features   # no bundled tools: uses ffmpeg, pandoc, … from PATH
-cargo test --no-default-features              # integration tests (needs ffmpeg, pandoc, qpdf, imagemagick in PATH)
+cargo test                                    # integration tests with the bundled tools (see docs/BUILDING.md)
 ```
 
 ## Project documents

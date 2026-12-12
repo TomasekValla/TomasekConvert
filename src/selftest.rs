@@ -715,7 +715,7 @@ fn pdf_with_garbage_chars_to_epub() {
     let f = d.join("g.md");
     std::fs::write(&f, &md).unwrap();
     let out = d.join("g.epub");
-    let o = Command::new("pandoc")
+    let o = Command::new(crate::tools::test_bin("pandoc"))
         .args(["-f", "markdown", "-t", "epub3", f.to_str().unwrap(), "-o", out.to_str().unwrap()])
         .output()
         .unwrap();

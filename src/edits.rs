@@ -1171,7 +1171,7 @@ mod real {
     use crate::opts::{HwMode, Opts};
 
     fn ff(args: &[&str]) {
-        let ok = std::process::Command::new("ffmpeg")
+        let ok = std::process::Command::new(crate::tools::test_bin("ffmpeg"))
             .args(["-v", "error", "-y"])
             .args(args)
             .status()
@@ -1250,7 +1250,7 @@ mod real {
 
     /// Mean loudness of the first audio track in dB (volumedetect).
     fn mean_db(path: &Path) -> f64 {
-        let out = std::process::Command::new("ffmpeg")
+        let out = std::process::Command::new(crate::tools::test_bin("ffmpeg"))
             .args(["-hide_banner", "-i"])
             .arg(path)
             .args(["-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"])
