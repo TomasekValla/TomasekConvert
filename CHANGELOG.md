@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.2
+
+- Fixed: "Download" for the LibreOffice add-on in Settings and in the first-run wizard closed the app.
+
 ## 3.0.1
 
 - The new logo is now the app icon everywhere: window title bar, taskbar, tray, installer, Start menu / launcher

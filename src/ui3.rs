@@ -2465,7 +2465,9 @@ impl State {
                 return;
             }
             "addon" if value == "install" => {
-                start_addon_install();
+                // The state is borrowed here (settings callback) and start_addon_install borrows it again:
+                // run it right after this callback instead of panicking on the double borrow.
+                let _ = slint::invoke_from_event_loop(start_addon_install);
                 return;
             }
             "addon" if value == "remove" => {
